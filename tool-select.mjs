@@ -13,19 +13,19 @@ const KN_PER_T=9.80665;
 
 /** part: {thickness mm, material, tensile MPa, targetRadius mm|null, maxAngle deg, shortestFlange mm, longestBend mm}
  *  limits: {capacityKN, stack: upper+lower holder mm, q mm}; owned: Set of codes */
-export function rankTools(part,limits,owned=new Set(),relieved=new Set(),onlyRelieved=false){
+export function rankTools(part,limits,owned=new Set(),relieved=new Set(),onlyRelieved=false,relax=false){
  const t=part.thickness,byRadius=part.targetRadius>0,target=byRadius?part.targetRadius:null,Vs=safeV(t),f=RADIUS_FACTOR[part.material]??.16,useOwned=owned.size>0,rejected={};
- const reject=why=>{rejected[why]=(rejected[why]||0)+1;};
+ const reject=why=>{rejected[why]=(rejected[why]||0)+1;return !relax;};
  const out=[];
  for(const d of dies){
-  const vt=d.V/t;if(vt<4.5||vt>14){reject('V-opening outside 4.5–14 × thickness');continue;}
-  if(part.shortestFlange>0&&part.shortestFlange<.7*d.V){reject('shortest flange too short for the V-opening (needs ≥ 0.7 V)');continue;}
+  const vt=d.V/t;if((vt<4.5||vt>14)&&reject('V-opening outside 4.5–14 × thickness'))continue;
+  if((part.shortestFlange>0&&part.shortestFlange<.7*d.V)&&reject('shortest flange too short for the V-opening (needs ≥ 0.7 V)'))continue;
   const lineKN=1.42*part.tensile*t*t/d.V,totalKN=lineKN*part.longestBend/1000;
-  if(totalKN>limits.capacityKN){reject('force over the 100-ton limit');continue;}
+  if((totalKN>limits.capacityKN)&&reject('force over the 100-ton limit'))continue;
   for(const p of punches){if(onlyRelieved&&!relieved.has(p.code))continue;
-   if(part.maxAngle>180-Math.max(p.angle,d.angle)){reject('tool angle too blunt for the bend angle');continue;}
-   const limit=Math.min(p.load,d.load)*KN_PER_T;if(lineKN>limit){reject('line load over the punch/die rating');continue;}
-   const opening=limits.q-limits.stack-p.H-d.H;if(opening<60){reject('tool stack leaves under 60 mm opening');continue;}
+   if((part.maxAngle>180-Math.max(p.angle,d.angle))&&reject('tool angle too blunt for the bend angle'))continue;
+   const limit=Math.min(p.load,d.load)*KN_PER_T;if((lineKN>limit)&&reject('line load over the punch/die rating'))continue;
+   const opening=limits.q-limits.stack-p.H-d.H;if((opening<60)&&reject('tool stack leaves under 60 mm opening'))continue;
    const radius=predictedRadius(d.V,part.material,p.R),radiusError=byRadius?Math.abs(radius-target):(d.V<Vs?2:1)*Math.abs(d.V-Vs)*f;
    const ownP=owned.has(p.code),ownD=owned.has(d.code);
    // Owned tools are preferred unless another tool matches the radius much better: 0.35 t penalty per tool not owned.
