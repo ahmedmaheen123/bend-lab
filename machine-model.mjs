@@ -58,7 +58,12 @@ export function createMachineModel(t={},m={},gaugeCount=2){
  const root=new THREE.Group();root.name='SafanDarley E-Brake 100-3100 (visual model)';
  const keyed=new Map(),owned=[];
  function add(parent,geo,mat,{edges=true,key=null,shadow=true}={}){const mesh=new THREE.Mesh(geo,mat);mesh.castShadow=shadow;mesh.receiveShadow=true;if(edges){const l=new THREE.LineSegments(new THREE.EdgesGeometry(geo,28),M.line);l.raycast=()=>{};mesh.add(l);}
-  if(key){if(!keyed.has(key))keyed.set(key,[]);keyed.get(key).push(mesh);mesh.userData.base=mat;}parent.add(mesh);return mesh;}
+  mesh.userData.base=mat;if(key)mesh.userData.key=key;parent.add(mesh);return mesh;}
+ // Merge every static part of a group into one mesh per material/collision key, plus one outline mesh: far fewer draw calls.
+ function mergeGroup(g){const buckets=new Map(),lines=[],old=new Set();for(const m of [...g.children]){if(!m.isMesh||m.isInstancedMesh||m.userData.dynamic||m.material.map)continue;m.updateMatrix();const base=m.userData.base||m.material,k=(m.userData.key||'')+'|'+base.uuid+'|'+m.castShadow;const geo=(m.geometry.index?m.geometry.toNonIndexed():m.geometry.clone()).applyMatrix4(m.matrix);if(!buckets.has(k))buckets.set(k,{mat:base,key:m.userData.key,cast:m.castShadow,geos:[]});buckets.get(k).geos.push(geo);for(const c of m.children)if(c.isLineSegments){lines.push(c.geometry.clone().applyMatrix4(m.matrix));old.add(c.geometry);}old.add(m.geometry);g.remove(m);}
+  const concat=(geos,names)=>{const out=new THREE.BufferGeometry();for(const n of names){const total=geos.reduce((a,x)=>a+x.attributes[n].array.length,0),arr=new Float32Array(total);let o=0;for(const x of geos){arr.set(x.attributes[n].array,o);o+=x.attributes[n].array.length;}out.setAttribute(n,new THREE.BufferAttribute(arr,3));}geos.forEach(x=>x.dispose());out.computeBoundingSphere();return out;};
+  for(const b of buckets.values()){const mesh=new THREE.Mesh(concat(b.geos,['position','normal']),b.mat);mesh.castShadow=b.cast;mesh.receiveShadow=true;mesh.userData.base=b.mat;if(b.key)mesh.userData.key=b.key;g.add(mesh);}
+  if(lines.length){const l=new THREE.LineSegments(concat(lines,['position']),M.line);l.raycast=()=>{};g.add(l);}old.forEach(x=>x.dispose());}
  const fixed=new THREE.Group();root.add(fixed);
 
  // Shop floor, painted safety line and grid
@@ -133,7 +138,7 @@ export function createMachineModel(t={},m={},gaugeCount=2){
 
  // Drive belts between ram anchors and the top beam (two 3 mm belts per anchor)
  const beltGeo=gBox(-2,2,0,1,-30,30),belts=[];
- for(const z of anchors)for(const dz of [-36,36]){const b=add(fixed,beltGeo,M.belt,{edges:false});b.position.set(0,0,z+dz);belts.push(b);}
+ for(const z of anchors)for(const dz of [-36,36]){const b=add(fixed,beltGeo,M.belt,{edges:false});b.userData.dynamic=true;b.position.set(0,0,z+dz);belts.push(b);}
 
  // Fixed vertical safety light guard (transmitter / receiver posts and a faint beam plane)
  for(const s of [-1,1]){add(fixed,gRBox(-205,-170,bedTop+30,bedTop+720,s*1596-16,s*1596+16,5),M.dark);add(fixed,gBox(-208,-167,bedTop+690,bedTop+730,s*1596-18,s*1596+18),M.yellow,{edges:false});add(fixed,gBox(-170,-150,bedTop+120,bedTop+160,s*1596-14,s*1596+14),M.graphite,{edges:false});}
@@ -192,8 +197,10 @@ export function createMachineModel(t={},m={},gaugeCount=2){
   fingers.push({group:f,car,cap,riser,body,nose,ledge});
  }
 
+ mergeGroup(fixed);mergeGroup(ram);mergeGroup(bar);mergeGroup(floor);
+ root.traverse(o=>{if(o.isMesh&&o.userData.key){if(!keyed.has(o.userData.key))keyed.set(o.userData.key,[]);keyed.get(o.userData.key).push(o);}});
  // Shadow-casting key light that frames the whole machine
- const sun=new THREE.DirectionalLight(0xffffff,1.15);sun.position.set(-2600,topY+3600,2200);sun.target.position.set(200,floorY,0);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-3200,right:3200,top:3200,bottom:-3200,near:100,far:12000});sun.shadow.bias=-.0025;sun.shadow.normalBias=14;sun.shadow.radius=3;root.add(sun,sun.target);
+ const sun=new THREE.DirectionalLight(0xffffff,1.15);sun.position.set(-2600,topY+3600,2200);sun.target.position.set(200,floorY,0);sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);Object.assign(sun.shadow.camera,{left:-3200,right:3200,top:3200,bottom:-3200,near:100,far:12000});sun.shadow.bias=-.0025;sun.shadow.normalBias=14;sun.shadow.radius=3;root.add(sun,sun.target);
 
  let lastHits='';
  function update({nose=0,gauge:g=[],hits=[]}={}){
