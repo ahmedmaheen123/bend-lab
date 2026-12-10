@@ -2,7 +2,7 @@
  // Illustrative machine envelope, not a manufacturer CAD model. Coordinates in mm, y up.
  function boxes(nose,tools={},machine={}){const ph=tools.punchH??100,dh=tools.dieH??60;if(machine.profile==='100-3100'){const L=3100,uh=machine.upperHolder,lh=machine.lowerHolder;return [
 {name:'WILA OB-II-HC hydraulic lower holder',size:[87,lh,L],at:[0,-dh-lh/2,0]},
-{name:'WILA NSCL-II-HC hydraulic clamp',size:[88,uh,L],at:[0,nose+ph+uh/2,0]},
+{name:'WILA NSCL-II-HC hydraulic clamp',size:[machine.clampWidth??88,uh,L],at:[0,nose+ph+uh/2,0]},
 {name:'Moving ram',size:[160,300,L],at:[-33,nose+ph+uh+150,0]},
 {name:'Fixed lower bed',size:[350,430,L],at:[90,-dh-lh-215,0]},
 {name:'Left frame column',size:[530,1900,180],at:[300,250,-1950]},

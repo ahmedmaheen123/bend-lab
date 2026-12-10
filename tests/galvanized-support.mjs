@@ -12,7 +12,7 @@ const setup={material:'galv18',die:'OZU-062',punch:'BIU-011',tensile:420,toolMod
 const m=multiFromDXF(dxf);m.setup=setup;
 const study=studyMulti(m,[90],1.2192);
 assert.equal(pressSetup(setup).tools.v,10);assert.equal(pressSetup(setup).tools.punchH,120);
-assert.equal(pressSetup(setup).tools.punchR,1);assert.equal(pressSetup(setup).maxNose,225);
+assert.equal(pressSetup(setup).tools.punchR,1);assert.equal(pressSetup(setup).maxNose,240.925);
 assert.ok(Math.abs(forceFor(1000,1.2192,setup).kN-88.6512592896)<.001);
 assert.equal(study.feasible,true,'Unsupported narrow sheet must retain complete sequence');
 assert.equal(study.order.length,1);assert.equal(study.clear,false);

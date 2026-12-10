@@ -1,7 +1,7 @@
 // Realistic visual model of the SafanDarley E-Brake Premium 100-3100 and its CNC backgauge.
 // Visual only: collision checking still uses machine.js / multi-gauge.mjs envelope boxes.
 // Machine coordinates (mm): +X toward the rear (behind the die), Y up, Z along the bed.
-// Y = 0 is the die shoulder. Published data used: working length 3100, Q 590, stroke 300,
+// Y = 0 is the die shoulder. Published data used: working length 3100; open space between the WILA holders 16.375 in (measured), stroke 300,
 // overall 4080 x 1775 x 2510, backgauge X 550 / R 150, lower beam height ~1030 (spec sheet
 // option 3.0.8142 lowers it to 830 for +200 Q), O-frame, belt/pulley servo drive, EC20 control
 // on swivel arm, fixed vertical safety light guard, two 750 mm front support arms.
@@ -137,10 +137,10 @@ export function createMachineModel(t={},m={},gaugeCount=2){
  const ram=new THREE.Group();root.add(ram);
  // WILA NSCL-II-HC/UPB hydraulic top clamp (working height 80 mm, width 88 mm), centred on the punch axis.
  // Segmented 200 mm bodies, front hydraulic clamping jaw, Safety-Click release buttons, rear oil line.
- const UK='WILA NSCL-II-HC hydraulic clamp',seg=gRBox(-44,44,0,uh,0,200,3),jaw=gBox(-47,-44,6,uh*.55,6,194),head=gCyl(7,5,'x',[-49,uh*.30,0],8),btn=gBox(-46,-43,uh*.68,uh*.82,90,110);
+ const cw=(m.clampWidth??88)/2,UK='WILA NSCL-II-HC hydraulic clamp',seg=gRBox(-cw,cw,0,uh,0,200,3),jaw=gBox(-cw-3,-cw,6,uh*.55,6,194),head=gCyl(7,5,'x',[-cw-5,uh*.30,0],8),btn=gBox(-cw-2,-cw+1,uh*.68,uh*.82,90,110);
  for(let z=-HL;z+200<=HL+.1;z+=205){const a=add(ram,seg,M.steel,{key:UK});a.position.z=z;const b=add(ram,jaw,M.alu,{key:UK});b.position.z=z;const c=add(ram,btn,M.red,{edges:false,shadow:false});c.position.z=z;for(const dz of [50,150]){const h=add(ram,head,M.dark,{edges:false});h.position.z=z+dz;}}
  add(ram,gBox(-9,9,-1,0,-HL,HL),M.dark,{edges:false,shadow:false});                        // tang slot line at the clamp face
- add(ram,gCyl(5,HL*2-40,'z',[38,uh*.6,0],10),M.black,{edges:false});                      // hydraulic clamping line (rear)
+ add(ram,gCyl(5,HL*2-40,'z',[cw-6,uh*.6,0],10),M.black,{edges:false});                      // hydraulic clamping line (rear)
  add(ram,gBox(-30,30,uh*.2,uh*.8,-HL-50,-HL),M.dark);add(ram,gCyl(9,40,'z',[0,uh*.5,-HL-70],12),M.yellow,{edges:false});
  add(ram,gBox(-45,45,uh,uh+520,-HL,HL),M.graphite,{key:'Moving ram'});
  add(ram,gExtrude(polyShape([[-45,uh+12],[-82,uh+38],[-112,uh+120],[-112,uh+505],[-45,uh+520]]),-HL+6,HL-6,4),M.graphite,{key:'Moving ram'});
