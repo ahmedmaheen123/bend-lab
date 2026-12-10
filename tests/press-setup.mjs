@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import {pressSetup,forceFor,bendLength,setupError} from '../dist/press-setup.mjs';
+import {multiFromDXF} from '../dist/multi-core.mjs';
+import {multiStation,multiMotion} from '../dist/multi-motion.mjs';
+import {gaugeTarget} from '../dist/multi-gauge.mjs';
+import {studyMulti,collisionScene} from '../dist/multi-study.mjs';
+const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-5,`${a} != ${b}`);
+close(forceFor(1000,3,{tensile:420}).kN,268.38);
+close(forceFor(1000,3,{tensile:420}).metric,268.38/9.80665);
+assert.equal(forceFor(3000,3.175).over,true);
+assert.equal(forceFor(100,6).over,true); // line load exceeded even on a short bend
+close(pressSetup().maxNose,145);close(pressSetup({die:'OZU-363'}).maxNose,100);
+assert.ok(setupError({toolLength:4000}));assert.ok(setupError({tensile:-1}));
+close(bendLength({v:[1,0],segments:[{a:[0,0],b:[60,0]},{a:[40,0],b:[100,0]}]}),100);
+const line=(a,b,l)=>['0','LINE','8',l,'10',a[0],'20',a[1],'11',b[0],'21',b[1]],pts=[[-60,-40],[60,-40],[60,40],[-60,40]],d=['0','SECTION','2','HEADER','9','$INSUNITS','70','4','0','ENDSEC','0','SECTION','2','ENTITIES',...pts.flatMap((p,i)=>line(p,pts[(i+1)%4],'CUT')),...line([0,-40],[0,40],'BEND'),'0','ENDSEC','0','EOF',''].join('\n'),m=multiFromDXF(d),t=3.175;
+const g=gaugeTarget(m,multiStation(m,[90],[0],0,0,t),t);g.forEach(p=>{close(p.x,60);assert.equal(p.valid,true);});
+const f0=multiMotion(m,[90],[0],0,t),f1=multiMotion(m,[90],[0],.15,t);close(f1.gauge[0].x-f0.gauge[0].x,25);
+const scene=collisionScene(m,t);assert.deepEqual(scene.check(f0),[]);scene.dispose();
+m.setup={lowerHolder:200,upperHolder:90};assert.equal(multiMotion(m,[90],[0],.8,t).clearanceLimited,true);
+assert.equal(studyMulti(m,[90],t).feasible,false);
+console.log('Force units, machine/line overloads, union length, tool-stack limits, gauge targets and retract verified.');

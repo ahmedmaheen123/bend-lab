@@ -51,7 +51,7 @@ export function machineEnvironment(renderer){
 
 // ---------- model ----------
 export function createMachineModel(t={},m={},gaugeCount=2){
- const ph=t.punchH??100,dh=t.dieH??60,uh=m.upperHolder??80,lh=m.lowerHolder??60;
+ const ph=t.punchH??100,dh=t.dieH??60,uh=m.upperHolder??80,lh=m.lowerHolder??110;
  const bedTop=-dh-lh,floorY=bedTop-1030,topY=floorY+2510;
  const HL=1550,FI=1570,FO=1620,TO=2040;   // half working length, frame plate inner/outer, tower outer (4080 overall)
  const thrLo=bedTop+40,thrHi=bedTop+640;   // O-frame throat (front opening between beams)
@@ -103,10 +103,19 @@ export function createMachineModel(t={},m={},gaugeCount=2){
  add(fixed,gBox(-182,-150,bedTop-232,bedTop-196,-FI+10,FI-10),M.steel);
  add(fixed,gBox(200,265,floorY+90,bedTop-140,-FI,FI),M.dark);   // rear stiffener
 
- // Lower holder (OB-S-3 type) with clamp screws
- add(fixed,gBox(-40,40,bedTop,bedTop+lh-12,-HL,HL),M.steel,{key:'Lower OB-S-3 holder (assumed height)'});
- add(fixed,gBox(-16,16,bedTop+lh-12,bedTop+lh,-HL,HL),M.alu,{key:'Lower OB-S-3 holder (assumed height)'});
- const bolt=new THREE.InstancedMesh(gCyl(8,7,'x',[0,0,0],6),M.dark,31),mat4=new THREE.Matrix4();for(let i=0;i<31;i++){mat4.makeTranslation(-43,bedTop+lh/2-4,-1500+i*100);bolt.setMatrixAt(i,mat4);}fixed.add(bolt);
+ // WILA OB-II-HC/UPB hydraulic lower holder (working height 110 mm, width 87 mm), centred on the tool axis.
+ // Body, die slot, front clamping-pin strip, UPB fixing bolts and the hydraulic supply at the left end.
+ const LK='WILA OB-II-HC hydraulic lower holder',lt=bedTop+lh;
+ add(fixed,gBox(-43.5,43.5,bedTop,lt-14,-HL,HL),M.steel,{key:LK});
+ add(fixed,gBox(-43.5,-9,lt-14,lt,-HL,HL),M.steel,{key:LK});add(fixed,gBox(9,43.5,lt-14,lt,-HL,HL),M.steel,{key:LK});   // die slot 18 mm
+ add(fixed,gBox(-9,9,lt-16,lt-14,-HL,HL),M.dark,{edges:false});
+ add(fixed,gBox(-45.5,-43.5,lt-44,lt-22,-HL+10,HL-10),M.dark,{edges:false});   // hydraulic clamping-pin strip (front)
+ add(fixed,gBox(-46,-43.5,bedTop+18,bedTop+30,-HL+10,HL-10),M.lime,{edges:false,shadow:false});   // cover strip with scale
+ const pin=new THREE.InstancedMesh(gCyl(5,3,'x',[0,0,0],10),M.alu,30),pm=new THREE.Matrix4();for(let i=0;i<30;i++){pm.makeTranslation(-47,lt-33,-1450+i*100);pin.setMatrixAt(i,pm);}fixed.add(pin);
+ const bolt=new THREE.InstancedMesh(gCyl(8,7,'x',[0,0,0],6),M.dark,31),mat4=new THREE.Matrix4();for(let i=0;i<31;i++){mat4.makeTranslation(-47,bedTop+lh*.42,-1500+i*100);bolt.setMatrixAt(i,mat4);}fixed.add(bolt);
+ add(fixed,gBox(-30,30,bedTop+20,bedTop+70,-HL-60,-HL),M.dark);                          // oil supply block, left end
+ add(fixed,gCyl(5,HL*2-40,'z',[38,bedTop+lh*.55,0],10),M.black,{edges:false});           // rear hydraulic line
+ add(fixed,gCyl(9,40,'z',[0,bedTop+45,-HL-80],12),M.yellow,{edges:false});
 
  // Upper crossbeam, top lid, front fascia
  const beamBottom=topY-230;
@@ -126,8 +135,13 @@ export function createMachineModel(t={},m={},gaugeCount=2){
 
  // Moving ram group: origin at the punch top (nose + punch height)
  const ram=new THREE.Group();root.add(ram);
- const seg=gRBox(-52,20,0,uh,0,200,3),jaw=gBox(-61,-52,6,uh*.58,6,194),head=gCyl(8,6,'x',[-63,uh*.32,0],6);
- for(let z=-HL;z+200<=HL+.1;z+=205){const a=add(ram,seg,M.steel,{key:'NSCL II upper holder'});a.position.z=z;const b=add(ram,jaw,M.alu,{key:'NSCL II upper holder'});b.position.z=z;for(const dz of [50,150]){const h=add(ram,head,M.dark,{edges:false});h.position.z=z+dz;}}
+ // WILA NSCL-II-HC/UPB hydraulic top clamp (working height 80 mm, width 88 mm), centred on the punch axis.
+ // Segmented 200 mm bodies, front hydraulic clamping jaw, Safety-Click release buttons, rear oil line.
+ const UK='WILA NSCL-II-HC hydraulic clamp',seg=gRBox(-44,44,0,uh,0,200,3),jaw=gBox(-47,-44,6,uh*.55,6,194),head=gCyl(7,5,'x',[-49,uh*.30,0],8),btn=gBox(-46,-43,uh*.68,uh*.82,90,110);
+ for(let z=-HL;z+200<=HL+.1;z+=205){const a=add(ram,seg,M.steel,{key:UK});a.position.z=z;const b=add(ram,jaw,M.alu,{key:UK});b.position.z=z;const c=add(ram,btn,M.red,{edges:false,shadow:false});c.position.z=z;for(const dz of [50,150]){const h=add(ram,head,M.dark,{edges:false});h.position.z=z+dz;}}
+ add(ram,gBox(-9,9,-1,0,-HL,HL),M.dark,{edges:false,shadow:false});                        // tang slot line at the clamp face
+ add(ram,gCyl(5,HL*2-40,'z',[38,uh*.6,0],10),M.black,{edges:false});                      // hydraulic clamping line (rear)
+ add(ram,gBox(-30,30,uh*.2,uh*.8,-HL-50,-HL),M.dark);add(ram,gCyl(9,40,'z',[0,uh*.5,-HL-70],12),M.yellow,{edges:false});
  add(ram,gBox(-45,45,uh,uh+520,-HL,HL),M.graphite,{key:'Moving ram'});
  add(ram,gExtrude(polyShape([[-45,uh+12],[-82,uh+38],[-112,uh+120],[-112,uh+505],[-45,uh+520]]),-HL+6,HL-6,4),M.graphite,{key:'Moving ram'});
  add(ram,gBox(-125,-117,uh+370,uh+470,-HL+20,HL-20),M.lime,{key:'Moving ram',shadow:false});

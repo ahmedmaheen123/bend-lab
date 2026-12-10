@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {multiFromDXF} from '../dist/multi-core.mjs';
+import {buildToolLayout,wilaSet} from '../dist/tool-stations.mjs';
+import {studyMulti,collisionScene} from '../dist/multi-study.mjs';
+import {Mesh,BoxGeometry,MeshBasicMaterial} from '../dist/vendor/three.module.js';
+import {checkMeshes,collidersFor} from '../dist/collision-core.mjs';
+import {multiMotion} from '../dist/multi-motion.mjs';
+const line=(a,b,l)=>['0','LINE','8',l,'10',a[0],'20',a[1],'11',b[0],'21',b[1]],outline=[[0,30],[30,30],[30,0],[130,0],[130,30],[160,30],[160,180],[130,180],[130,210],[30,210],[30,180],[0,180]],bend=[[[30,30],[30,180]],[[130,30],[130,180]],[[30,30],[130,30]],[[30,180],[130,180]]],d=['0','SECTION','2','HEADER','9','$INSUNITS','70','4','0','ENDSEC','0','SECTION','2','ENTITIES',...outline.flatMap((p,i)=>line(p,outline[(i+1)%outline.length],'CUT')),...bend.flatMap(s=>line(...s,'BEND')),'0','ENDSEC','0','EOF',''].join('\n');
+const m=multiFromDXF(d);m.setup={toolMode:'segmented',segmentSets:2,toolLength:3100,lowerHolder:60};m.toolLayout=buildToolLayout(m);
+assert.deepEqual(m.toolLayout.stations.map(s=>s.length),[145,95]);assert.ok(m.toolLayout.stations.every(s=>s.pieces.reduce((a,b)=>a+b,0)===s.length));assert.equal(wilaSet.reduce((a,b)=>a+b,0),550);
+const used=m.toolLayout.stations.flatMap(s=>s.pieces);for(const n of wilaSet)assert.ok(used.filter(v=>v===n).length<=wilaSet.filter(v=>v===n).length*2);
+const r=studyMulti(m,[90,90,90,90],3.175);console.log('Selected order:',r.order,'stations:',m.toolLayout.stations.map(s=>({length:s.length,pieces:s.pieces}))); assert.equal(r.feasible,true);assert.equal(r.clear,true);
+const scene=collisionScene(m,3.175);for(let t=0;t<4;t+=.005){const f=multiMotion(m,[90,90,90,90],r.order,t,3.175,r.feeds,r.shifts);assert.deepEqual(scene.check(f),[],`Full path at ${t}`);assert.equal(f.clearanceLimited,false);}const probe=new Mesh(new BoxGeometry(6,6,6),new MeshBasicMaterial()),frame=multiMotion(m,[90,90,90,90],r.order,0,3.175,r.feeds,r.shifts);probe.position.set(35,frame.nose+150,m.toolLayout.stations[1].center);probe.updateMatrixWorld(true);assert.ok(checkMeshes([probe],collidersFor(scene.config,frame)).includes('Punch'),'Inactive station must remain collidable');probe.geometry.dispose();probe.material.dispose();scene.dispose();console.log('Rectangular tray clears all installed WILA stations through forming, withdrawal and transfers at 0.005-cycle samples.');
