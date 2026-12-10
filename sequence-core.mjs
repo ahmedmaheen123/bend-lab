@@ -15,6 +15,8 @@ export function toolProfiles(noseY=0,t={v:8,punchR:1,punchH:100,dieH:60}){
  for(let i=1;i<=32;i++){const u=q-2*q*i/32;punch.push([r*Math.sin(u),noseY+r*(1-Math.cos(u))]);}
  punch.push([-flare,noseY+Math.min(35,t.punchH)]);
  if(t.profile==='BIU-233'){const tip=punch.slice(3,36);punch=[[-50,noseY+200],[10,noseY+200],[10,noseY+170],[-20,noseY+140],[-20,noseY+65],[nx,noseY+rise],...tip.slice(1),[-50,noseY+60]];}
+ if(t.profile==='GN'){const H=t.punchH,D=t.throat??40,c=25,sq=Math.sin(rad(pa/2)),cq=Math.cos(rad(pa/2)),s1=(c-nx-rise)/(sq+cq),F=[nx+sq*s1,rise+cq*s1],G=[-nx-sq*20,rise+cq*20],o=G[0]+G[1],tip=punch.slice(3,36);
+  punch=[[-15,noseY+H],[15,noseY+H],[15,noseY+H-25],[-D,noseY+H-70],[-D,noseY+D+c],[F[0],noseY+F[1]],...tip,[G[0],noseY+G[1]],[-(D+30),noseY+D+30+o],[-(D+30),noseY+H-60],[-15,noseY+H-25]];}
  const half=t.v/2,outer=t.dieWidth?t.dieWidth/2:half+12,depth=half/Math.tan(rad(da/2));
  const die=[[-outer,-t.dieH],[-outer,0],[-half,0],[0,-depth],[half,0],[outer,0],[outer,-t.dieH]];
  if(t.outline?.length>2)punch=t.outline.map(([x,y])=>[x,noseY+y]);

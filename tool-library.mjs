@@ -30,7 +30,11 @@ export const punches=[
  P('BIU-036',200,90,1.2,100),
  P('BIU-038',200,60,12.5,225),
  // Kept from the original app: profile reconstructed from your supplied drawing (relief toward operator).
- P('BIU-233',200,80,3,90,{source:'original',profile:'BIU-233',reliefToOperator:true,note:'Profile from the supplied drawing'})
+ P('BIU-233',200,80,3,90,{source:'original',profile:'BIU-233',reliefToOperator:true,note:'Profile from the supplied drawing'}),
+ // Generic goosenecks: WILA's product pages do not publish gooseneck throat geometry, so these use a
+ // typical swan-neck outline (throat depth D from the tip line). Load the real tool's outline DXF to replace it.
+ P('GN-163',163,86,1,50,{source:'generic',profile:'GN',throat:30,reliefToOperator:true,note:'Generic gooseneck, throat 30 mm (approximate outline)'}),
+ P('GN-200',200,86,1,50,{source:'generic',profile:'GN',throat:45,reliefToOperator:true,note:'Generic gooseneck, throat 45 mm (approximate outline)'})
 ];
 export const dies=[
  D('OZU-061',55,6,30,1,80),

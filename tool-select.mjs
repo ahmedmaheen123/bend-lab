@@ -29,7 +29,7 @@ export function rankTools(part,limits,owned=new Set(),relieved=new Set()){
    const radius=predictedRadius(d.V,part.material,p.R),radiusError=byRadius?Math.abs(radius-target):(d.V<Vs?2:1)*Math.abs(d.V-Vs)*f;
    const ownP=owned.has(p.code),ownD=owned.has(d.code);
    // Owned tools are preferred unless another tool matches the radius much better: 0.35 t penalty per tool not owned.
-   const score=radiusError+(useOwned?(!ownP)*.35*t+(!ownD)*.35*t:0)+.02*t*(lineKN/limit)+.0001*(p.H+d.H);
+   const score=(relieved.has(p.code)?.3*t:0)+radiusError+(useOwned?(!ownP)*.35*t+(!ownD)*.35*t:0)+.02*t*(lineKN/limit)+.0001*(p.H+d.H);
    out.push({punch:p.code,die:d.code,V:d.V,safeV:Vs,mode:byRadius?'radius':'safe-v',relieved:relieved.has(p.code),radius,radiusError,target,lineKN,lineUtil:lineKN/limit,totalKN,opening,ownedPunch:ownP,ownedDie:ownD,score});
   }
  }
@@ -39,9 +39,11 @@ export function rankTools(part,limits,owned=new Set(),relieved=new Set()){
 // Shortlist for the collision study: the best pair, then the same die with taller punches
 // (taller punches clear formed flanges and box walls), then the next-best die.
 // Goosenecks with a loaded outline are always tried (before BIU-233's drawn profile), up to two of them.
-export function studyShortlist(ranked,count=4){const out=shortlistInner(ranked,count),die=ranked[0]?.die,seen=new Set();
- const g=ranked.filter(c=>c.relieved&&!seen.has(c.punch)&&seen.add(c.punch)).sort((a,b)=>(a.punch==='BIU-233')-(b.punch==='BIU-233')||(a.die!==die)-(b.die!==die)).slice(0,2);
- for(const c of g){const best=ranked.find(x=>x.punch===c.punch&&x.die===die)??c;if(out.some(x=>x.punch===best.punch&&x.die===best.die))continue;if(out.length>=count+1)out.splice(out.findLastIndex(x=>!x.relieved),1);out.push(best);}
+// Gooseneck order: your loaded outlines, then the generic goosenecks (deepest throat first), then BIU-233.
+const gnRank=code=>code==='BIU-233'?3:code==='GN-200'?1:code==='GN-163'?2:0;
+export function studyShortlist(ranked,count=4){const out=shortlistInner(ranked.filter(c=>!c.relieved),Math.max(2,count-1)),die=ranked[0]?.die,seen=new Set();
+ const g=ranked.filter(c=>c.relieved&&!seen.has(c.punch)&&seen.add(c.punch)).sort((a,b)=>gnRank(a.punch)-gnRank(b.punch)).slice(0,3);
+ for(const c of g){const best=ranked.find(x=>x.punch===c.punch&&x.die===die)??c;if(!out.some(x=>x.punch===best.punch&&x.die===best.die))out.push(best);}
  return out;}
 function shortlistInner(ranked,count){const pick=[],key=c=>c.punch+'|'+c.die,has=c=>pick.some(p=>key(p)===key(c));if(!ranked.length)return pick;
  const dieOrder=[...new Set(ranked.map(c=>c.die))],H=code=>punchH.get(code)??0;
