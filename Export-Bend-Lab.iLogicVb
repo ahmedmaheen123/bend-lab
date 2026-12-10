@@ -1,0 +1,47 @@
+' Bend Lab: export one .bend package from an open sheet-metal IPT.
+' Create an external iLogic rule with this code. Open the intended iPart MEMBER,
+' save it with an existing flat pattern, then run. Does not save/change the IPT.
+' Uses Autodesk STEP Translator and FlatPattern.DataIO APIs.
+' Not runtime-tested in Inventor in this environment.
+Sub Main()
+    Dim doc As Inventor.PartDocument = TryCast(ThisApplication.ActiveDocument, Inventor.PartDocument)
+    If doc Is Nothing Then Throw New Exception("Open a sheet-metal part first.")
+    Dim sm As Inventor.SheetMetalComponentDefinition = TryCast(doc.ComponentDefinition, Inventor.SheetMetalComponentDefinition)
+    If sm Is Nothing Then Throw New Exception("This is not a sheet-metal part.")
+    If sm.IsiPartFactory Then Throw New Exception("Open the generated iPart member you want to export, not the factory.")
+    If Not sm.HasFlatPattern Then Throw New Exception("Create the flat pattern in Inventor, then run again.")
+    If String.IsNullOrEmpty(doc.FullFileName) Then Throw New Exception("Save the part first.")
+    Dim unitName As String
+    If doc.UnitsOfMeasure.LengthUnits = Inventor.UnitsTypeEnum.kMillimeterLengthUnits Then
+        unitName = "mm"
+    ElseIf doc.UnitsOfMeasure.LengthUnits = Inventor.UnitsTypeEnum.kInchLengthUnits Then
+        unitName = "inch"
+    Else
+        Throw New Exception("Use inch or millimeter document units before export.")
+    End If
+    Dim output As String = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(doc.FullFileName), System.IO.Path.GetFileNameWithoutExtension(doc.FullFileName) & "-" & DateTime.Now.ToString("yyyyMMdd-HHmmss") & ".bend")
+    Dim temp As String = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "BendLab-" & Guid.NewGuid().ToString("N"))
+    System.IO.Directory.CreateDirectory(temp)
+    Try
+        If TypeOf ThisApplication.ActiveEditObject Is Inventor.FlatPattern Then sm.FlatPattern.ExitEdit()
+        Dim dxf As String = System.IO.Path.Combine(temp, "flat.dxf")
+        sm.DataIO.WriteDataToFile("FLAT PATTERN DXF?AcadVersion=2000&OuterProfileLayer=IV_OUTER_PROFILE&BendUpLayer=IV_BEND&BendDownLayer=IV_BEND_DOWN", dxf)
+        Dim translator As Inventor.TranslatorAddIn = ThisApplication.ApplicationAddIns.ItemById("{90AF7F40-0C01-11D5-8E83-0010B541CD80}")
+        If Not translator.Activated Then translator.Activate()
+        Dim context As Inventor.TranslationContext = ThisApplication.TransientObjects.CreateTranslationContext()
+        context.Type = Inventor.IOMechanismEnum.kFileBrowseIOMechanism
+        Dim options As Inventor.NameValueMap = ThisApplication.TransientObjects.CreateNameValueMap()
+        If Not translator.HasSaveCopyAsOptions(doc, context, options) Then Throw New Exception("STEP export is unavailable.")
+        options.Value("ApplicationProtocolType") = 3
+        Dim data As Inventor.DataMedium = ThisApplication.TransientObjects.CreateDataMedium()
+        data.FileName = System.IO.Path.Combine(temp, "formed.step")
+        translator.SaveCopyAs(doc, context, options, data)
+        Dim step64 As String = Convert.ToBase64String(System.IO.File.ReadAllBytes(data.FileName))
+        Dim dxf64 As String = Convert.ToBase64String(System.IO.File.ReadAllBytes(dxf))
+        Dim payload As String = "{""format"":""bend-lab-package"",""version"":1,""dxfUnits"":""" & unitName & """,""stepBase64"":""" & step64 & """,""dxfBase64"":""" & dxf64 & """}"
+        System.IO.File.WriteAllText(output, payload, New System.Text.UTF8Encoding(False))
+        MessageBox.Show("Upload this ONE file in Bend Lab:" & vbCrLf & output, "Bend Lab")
+    Finally
+        System.IO.Directory.Delete(temp, True)
+    End Try
+End Sub

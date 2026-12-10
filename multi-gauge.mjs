@@ -1,0 +1,63 @@
+import {Mesh,Vector3} from './vendor/three.module.js';
+import {panelGeometry} from './multi-core.mjs';
+import {boxCollider,checkMeshes} from './collision-core.mjs';
+const collisionCache=new WeakMap();
+function sheetMeshes(model,frame,t){let entry=collisionCache.get(model);if(!entry||entry.t!==t){entry?.meshes.forEach(m=>m.geometry.dispose());entry={t,meshes:model.panels.map(p=>new Mesh(panelGeometry(p,t)))};collisionCache.set(model,entry);}entry.meshes.forEach((m,i)=>{m.matrixAutoUpdate=false;m.matrix.copy(frame.placement).multiply(frame.matrices[i]);m.updateMatrixWorld(true);});return entry.meshes;}
+export function fingerBoxes(p,i=0){return [
+{name:`Backgauge ${i+1}`,size:[40,8,10],at:[p.x+20,p.y+4,p.z],finish:'silver'},
+{name:`Backgauge support ledge ${i+1}`,size:[p.supportDepth??12,6,10],at:[p.x-(p.supportDepth??12)/2,p.y-3,p.z],finish:'silver'}];}
+// Machine coordinates: +X behind the die; Z along the bed; Y vertical.
+// R zero is the die shoulder plane. Exact finger envelope/R datum remain provisional.
+export const gaugeLimits={minX:18,maxX:550,minR:-75,maxR:75,minZ:-1500,maxZ:1500,retract:25,minSpacing:30};
+const clamp=(n,a,b)=>Math.max(a,Math.min(b,n)),smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
+function distance(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],u=clamp(((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1),0,1);return Math.hypot(p[0]-a[0]-u*dx,p[1]-a[1]-u*dy);}
+function inside(p,poly){let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if(distance(p,a,b)<1e-5)return true;if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])c=!c;}return c;}
+function parked(reason,requested=[]){return [-100,100].map((z,i)=>({x:525,y:-50,z,supportDepth:12,valid:false,reason,requested:requested[i]??null,state:'Parked · unreachable setup'}));}
+export function gaugeTarget(model,frame,t){
+ const h=model.tree.find(h=>h.bend===frame.id),mat=frame.placement.clone().multiply(frame.matrices[h.parent]),zs=model.bends[frame.id].segments.flatMap(s=>[s.a,s.b]).map(p=>new Vector3(...p,0).applyMatrix4(mat).z),lo=Math.min(...zs),hi=Math.max(...zs),outline=model.contours[0],outside=(a,b)=>outline.some((v,i)=>distance(a,v,outline[(i+1)%outline.length])<.02&&distance(b,v,outline[(i+1)%outline.length])<.02),edges=[];
+ const normals=model.panels.map((_,i)=>new Vector3(0,0,1).transformDirection(frame.placement.clone().multiply(frame.matrices[i])));
+ const formed=model.hinges.filter(h=>h.bend!==frame.id&&Math.abs(normals[h.panels[0]].dot(normals[h.panels[1]]))<.999).flatMap(h=>model.bends[h.bend].segments.map(segment=>({...segment,panels:h.panels})));
+ model.panels.forEach((panel,i)=>{const matrix=frame.placement.clone().multiply(frame.matrices[i]),normal=normals[i],inverse=matrix.clone().invert();for(const poly of panel.polys)for(let j=0;j<poly.length;j++){const a=poly[j],b=poly[(j+1)%poly.length],corner=formed.find(e=>e.panels.includes(i)&&distance(a,e.a,e.b)<.02&&distance(b,e.a,e.b)<.02);if(outside(a,b)||corner)edges.push({a:new Vector3(...a,0).applyMatrix4(matrix),b:new Vector3(...b,0).applyMatrix4(matrix),normal,inverse,panel,matrix,corner,kind:corner?'Supported bend corner':Math.abs(normal.y)>.999?'Supported flat edge':'Supported formed flange edge',contactNormals:corner?corner.panels.map(i=>normals[i]):[normal]});}});
+ const candidate=z=>{const hits=[];for(const e of edges){const {a,b}=e;if(!((a.z<=z&&b.z>z)||(b.z<=z&&a.z>z)))continue;const u=(z-a.z)/(b.z-a.z),surfaceX=a.x+(b.x-a.x)*u,midY=a.y+(b.y-a.y)*u,xOffset=Math.max(...e.contactNormals.map(n=>Math.abs(n.x)))*t/2,yOffset=Math.max(...e.contactNormals.map(n=>Math.abs(n.y)))*t/2,x=surfaceX+xOffset,y=midY-yOffset,supportDepth=Math.min(12,x-12);if(x<=0||supportDepth<4)continue;
+ let supported=false;
+ if(Math.abs(e.normal.y)>.999){
+ // A horizontal flange or the base next to an already formed bend can rest on the ledge.
+ supported=[xOffset+1,supportDepth-1].every(d=>[-4,0,4].every(dz=>{const q=new Vector3(x-d,midY,z+dz).applyMatrix4(e.inverse);return e.panel.polys.some(poly=>inside([q.x,q.y],poly));}));
+ }else if(Math.abs(e.normal.x)>.999&&Math.abs(a.y-b.y)<.02&&z>=Math.min(a.z,b.z)+5&&z<=Math.max(a.z,b.z)-5){
+ // A downward formed flange can rest its lower free edge on the ledge.
+ // Reject an upper edge: placing a ledge below it would run through the flange.
+ const ys=e.panel.polys.flat().map(p=>new Vector3(...p,0).applyMatrix4(e.matrix).y);supported=Math.min(...ys)>=midY-.02&&Math.max(...ys)>midY+.1;
+ }
+ if(supported&&e.corner&&Math.abs(e.normal.y)>.999){for(const pi of e.corner.panels){if(Math.abs(normals[pi].y)>.999)continue;const pm=frame.placement.clone().multiply(frame.matrices[pi]);if(model.panels[pi].polys.flat().some(p=>new Vector3(...p,0).applyMatrix4(pm).y<midY-.05))supported=false;}}
+ if(supported)hits.push({x,y,z,supportDepth,valid:true,flatSupport:Math.abs(e.normal.y)>.999,contactKind:e.kind,state:e.kind+' / rear datum located'});}
+ return hits.sort((a,b)=>b.x-a.x||a.y-b.y);};
+ const allZ=edges.flatMap(e=>[e.a.z,e.b.z]),zMin=Math.min(...allZ),zMax=Math.max(...allZ);
+ const probes=[.3,.7,.2,.8,.4,.6,.1,.9].map(u=>lo+(hi-lo)*u);
+ for(let i=1;i<20;i++)probes.push(zMin+(zMax-zMin)*i/20);
+ for(const e of edges){const a=Math.min(e.a.z,e.b.z),b=Math.max(e.a.z,e.b.z);if(b-a>=12)probes.push((a+b)/2,a+6,b-6);}
+ const meshes=sheetMeshes(model,frame,t);
+ const options=[...new Set(probes)].flatMap(candidate).filter(g=>!checkMeshes(meshes,fingerBoxes(g).map(boxCollider)).length);let reason='No reachable pair of supported flat edges, formed flange edges or bend corners found.';
+ let best=null,bestRank=Infinity;for(let i=0;i<options.length;i++)for(let j=i+1;j<options.length;j++){const pair=[options[i],options[j]].sort((a,b)=>a.z-b.z);if(pair[1].z-pair[0].z<gaugeLimits.minSpacing)continue;if(Math.abs(pair[0].y-pair[1].y)>.05){reason='Rear edges need different support heights; both fingers share one height.';continue;}if(pair.some(g=>g.x<gaugeLimits.minX||g.x>gaugeLimits.maxX-gaugeLimits.retract||g.y<gaugeLimits.minR||g.y>gaugeLimits.maxR||g.z<gaugeLimits.minZ||g.z>gaugeLimits.maxZ)){reason='Rear support is outside X/R/Z travel, including retraction clearance.';continue;}const y=Math.min(...pair.map(g=>g.y));const rank=pair.every(g=>g.flatSupport)?0:1;if(rank<bestRank){best=pair.map(g=>({...g,y}));bestRank=rank;if(rank===0)return best;}}
+ return best??parked(reason,options.slice(0,2));
+}
+export function gaugeBoxes(gauge){if(!gauge?.length)return [];const x=Math.max(...gauge.map(g=>g.x))+200,y=gauge.reduce((n,g)=>n+g.y,0)/gauge.length;return [
+...gauge.flatMap((p,i)=>[
+...fingerBoxes(p,i),
+{name:`Backgauge arm ${i+1}`,size:[x-p.x-40,14,22],at:[(p.x+40+x)/2,p.y-11,p.z],finish:'silver'},
+{name:`Backgauge carriage ${i+1}`,size:[55,50,65],at:[x,p.y-35,p.z],finish:'body'},
+{name:`Backgauge stop bolt ${i+1}`,size:[12,12,12],at:[p.x+50,p.y-6,p.z],finish:'dark'}]),
+{name:'Backgauge Z crossbeam',size:[75,100,3100],at:[x,y-85,0],finish:'body'},
+{name:'Backgauge Z guide',size:[10,14,3060],at:[x-43,y-45,0],finish:'silver'},
+...[-1400,1400].flatMap(z=>[
+{name:'Backgauge R tower',size:[70,250,85],at:[x,y-250,z],finish:'body'},
+{name:'Backgauge X rail',size:[650,18,24],at:[485,-420,z],finish:'silver'},
+{name:'Backgauge X carriage',size:[100,65,110],at:[x,-390,z],finish:'body'},
+{name:'Backgauge drive motor',size:[80,80,110],at:[850,-440,z],finish:'dark'}])];}
+export function movingGauge(a,b,p,last){
+ // Locate/support during loading, retract before forming, reposition only once withdrawn.
+ const u=last?0:smooth((p-.85)/.1),retract=p<.08?0:p<.15?25*smooth((p-.08)/.07):last||p<.975?25:25*(1-smooth((p-.975)/.025));
+ return a.map((v,i)=>{const n=last?v:b[i],valid=(u===0?v.valid:u===1?n.valid:v.valid&&n.valid),x=v.x*(1-u)+n.x*u+retract,y=v.y*(1-u)+n.y*u,z=v.z*(1-u)+n.z*u;return {x:clamp(x,gaugeLimits.minX,gaugeLimits.maxX),y:clamp(y,gaugeLimits.minR,gaugeLimits.maxR),z:clamp(z,gaugeLimits.minZ,gaugeLimits.maxZ),supportDepth:v.supportDepth*(1-u)+n.supportDepth*u,flatSupport:u<.5?v.flatSupport:n.flatSupport,contactKind:u<.5?v.contactKind:n.contactKind,valid,reason:valid?'':(v.reason||n.reason),state:!valid?'Parked · unreachable setup':retract<.01?((u<.5?v.contactKind:n.contactKind)||'Rear edge')+' / physically supported':p<.85||last?'Retracted inside machine':'Repositioning inside machine',requested:valid?undefined:(v.requested||n.requested)};});
+}
+export function gaugeProblem(gauge){return gauge?.find(g=>!g.valid)?.reason??'';}
+
+export function supportRank(gauge){return gaugeProblem(gauge)?2:gauge.every(g=>g.flatSupport||g.contactKind==='Supported flat edge')?0:1;}
