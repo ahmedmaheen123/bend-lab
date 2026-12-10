@@ -13,7 +13,7 @@ const KN_PER_T=9.80665;
 
 /** part: {thickness mm, material, tensile MPa, targetRadius mm|null, maxAngle deg, shortestFlange mm, longestBend mm}
  *  limits: {capacityKN, stack: upper+lower holder mm, q mm}; owned: Set of codes */
-export function rankTools(part,limits,owned=new Set(),relieved=new Set()){
+export function rankTools(part,limits,owned=new Set(),relieved=new Set(),onlyRelieved=false){
  const t=part.thickness,byRadius=part.targetRadius>0,target=byRadius?part.targetRadius:null,Vs=safeV(t),f=RADIUS_FACTOR[part.material]??.16,useOwned=owned.size>0,rejected={};
  const reject=why=>{rejected[why]=(rejected[why]||0)+1;};
  const out=[];
@@ -22,7 +22,7 @@ export function rankTools(part,limits,owned=new Set(),relieved=new Set()){
   if(part.shortestFlange>0&&part.shortestFlange<.7*d.V){reject('shortest flange too short for the V-opening (needs ≥ 0.7 V)');continue;}
   const lineKN=1.42*part.tensile*t*t/d.V,totalKN=lineKN*part.longestBend/1000;
   if(totalKN>limits.capacityKN){reject('force over the 100-ton limit');continue;}
-  for(const p of punches){
+  for(const p of punches){if(onlyRelieved&&!relieved.has(p.code))continue;
    if(part.maxAngle>180-Math.max(p.angle,d.angle)){reject('tool angle too blunt for the bend angle');continue;}
    const limit=Math.min(p.load,d.load)*KN_PER_T;if(lineKN>limit){reject('line load over the punch/die rating');continue;}
    const opening=limits.q-limits.stack-p.H-d.H;if(opening<60){reject('tool stack leaves under 60 mm opening');continue;}
@@ -40,7 +40,7 @@ export function rankTools(part,limits,owned=new Set(),relieved=new Set()){
 // (taller punches clear formed flanges and box walls), then the next-best die.
 // Goosenecks with a loaded outline are always tried (before BIU-233's drawn profile), up to two of them.
 // Gooseneck order: your loaded outlines, then the generic goosenecks (deepest throat first), then BIU-233.
-const gnRank=code=>code==='BIU-233'?3:code==='GN-200'?1:code==='GN-163'?2:0;
+export const gnRank=code=>code==='BIU-233'?3:code==='GN-200'?1:code==='GN-163'?2:0;
 export function studyShortlist(ranked,count=4){const out=shortlistInner(ranked.filter(c=>!c.relieved),Math.max(2,count-1)),die=ranked[0]?.die,seen=new Set();
  const g=ranked.filter(c=>c.relieved&&!seen.has(c.punch)&&seen.add(c.punch)).sort((a,b)=>gnRank(a.punch)-gnRank(b.punch)).slice(0,3);
  for(const c of g){const best=ranked.find(x=>x.punch===c.punch&&x.die===die)??c;if(!out.some(x=>x.punch===best.punch&&x.die===best.die))out.push(best);}
