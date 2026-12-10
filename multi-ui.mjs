@@ -179,4 +179,4 @@ $('exportMP4').onclick=async()=>{
 };
 window.addEventListener('pagehide',()=>{videoAbort?.abort();if(videoURL)URL.revokeObjectURL(videoURL);});
 
-const BUILD='2026-12-10.5';try{const metaB=document.querySelector?.('meta[name=bendlab-build]')?.content;if($('buildInfo'))$('buildInfo').textContent='Bend Lab build '+BUILD+(metaB&&metaB!==BUILD?' — old files are cached: press Ctrl+F5 to load the update.':'');}catch(e){}
+const BUILD='2026-12-10.6';try{const metaB=document.querySelector?.('meta[name=bendlab-build]')?.content;if($('buildInfo'))$('buildInfo').textContent='Bend Lab build '+BUILD+(metaB&&metaB!==BUILD?' — old files are cached: press Ctrl+F5 to load the update.':'');}catch(e){}
