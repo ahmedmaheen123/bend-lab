@@ -25,6 +25,9 @@ export const punches=[
  P('BIU-222',163,60,6,160),
  P('BIU-031',200,28,1,60),
  P('BIU-032',200,80,1,80),
+ P('BIU-029',163,28,3,160),
+ P('BIU-033',200,86,1,50),
+ P('BIU-036',200,90,1.2,100),
  P('BIU-038',200,60,12.5,225),
  // Kept from the original app: profile reconstructed from your supplied drawing (relief toward operator).
  P('BIU-233',200,80,3,90,{source:'original',profile:'BIU-233',reliefToOperator:true,note:'Profile from the supplied drawing'})
@@ -49,7 +52,7 @@ export const dies=[
 ];
 // Listed in the WILA catalogue but not yet checked against a product page: never auto-selected
 // unless the person adds them with confirmed specs.
-export const unverified=['BIU-001','BIU-002','BIU-003','BIU-004','BIU-016','BIU-025','BIU-029','BIU-225','BIU-137','BIU-223','BIU-033','BIU-034','BIU-035','BIU-036','BIU-037','BIU-231','BIU-235','BIU-237',
+export const unverified=['BIU-001','BIU-002','BIU-003','BIU-004','BIU-016','BIU-025','BIU-225','BIU-137','BIU-223','BIU-034','BIU-035','BIU-037','BIU-231','BIU-235','BIU-237',
  'OZU-054','OZU-031','OZU-362','OZU-016','OZU-032','OZU-328','OZU-013','OZU-014','OZU-015','OZU-035','OZU-313','OZU-324','OZU-326','OZU-010','OZU-011','OZU-012','OZU-021','OZU-022','OZU-023','OZU-024','OZU-310','OZU-311','OZU-312','OZU-321','OZU-322','OZU-323','OZU-336','OZU-041','OZU-042','OZU-043','OZU-044','OZU-045','OZU-341','OZU-342','OZU-343','OZU-344','OZU-345','OZU-346'];
 
 const byCode=new Map([...punches,...dies].map(t=>[t.code,t]));
