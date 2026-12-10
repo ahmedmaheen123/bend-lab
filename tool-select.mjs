@@ -5,12 +5,16 @@ import {punches,dies} from './tool-library.mjs';
 // A punch tip larger than that natural radius sets the radius instead.
 export const RADIUS_FACTOR={crs:.16,galv18:.16,ss:.2};
 export const predictedRadius=(V,material,punchR)=>Math.max(punchR,(RADIUS_FACTOR[material]??.16)*V);
+// Safe die opening by thickness (press-brake reference table): 6t up to 2.5 mm, 8t for 3-8 mm,
+// 10t for 9-10 mm, 12t above. Used when no target radius is given; smaller V is penalised twice.
+export const safeVFactor=t=>t<3?6:t<=8?8:t<=10?10:12;
+export const safeV=t=>safeVFactor(t)*t;
 const KN_PER_T=9.80665;
 
 /** part: {thickness mm, material, tensile MPa, targetRadius mm|null, maxAngle deg, shortestFlange mm, longestBend mm}
  *  limits: {capacityKN, stack: upper+lower holder mm, q mm}; owned: Set of codes */
-export function rankTools(part,limits,owned=new Set()){
- const t=part.thickness,target=part.targetRadius>0?part.targetRadius:t,useOwned=owned.size>0,rejected={};
+export function rankTools(part,limits,owned=new Set(),relieved=new Set()){
+ const t=part.thickness,byRadius=part.targetRadius>0,target=byRadius?part.targetRadius:null,Vs=safeV(t),f=RADIUS_FACTOR[part.material]??.16,useOwned=owned.size>0,rejected={};
  const reject=why=>{rejected[why]=(rejected[why]||0)+1;};
  const out=[];
  for(const d of dies){
@@ -22,19 +26,24 @@ export function rankTools(part,limits,owned=new Set()){
    if(part.maxAngle>180-Math.max(p.angle,d.angle)){reject('tool angle too blunt for the bend angle');continue;}
    const limit=Math.min(p.load,d.load)*KN_PER_T;if(lineKN>limit){reject('line load over the punch/die rating');continue;}
    const opening=limits.q-limits.stack-p.H-d.H;if(opening<60){reject('tool stack leaves under 60 mm opening');continue;}
-   const radius=predictedRadius(d.V,part.material,p.R),radiusError=Math.abs(radius-target);
+   const radius=predictedRadius(d.V,part.material,p.R),radiusError=byRadius?Math.abs(radius-target):(d.V<Vs?2:1)*Math.abs(d.V-Vs)*f;
    const ownP=owned.has(p.code),ownD=owned.has(d.code);
    // Owned tools are preferred unless another tool matches the radius much better: 0.35 t penalty per tool not owned.
    const score=radiusError+(useOwned?(!ownP)*.35*t+(!ownD)*.35*t:0)+.02*t*(lineKN/limit)+.0001*(p.H+d.H);
-   out.push({punch:p.code,die:d.code,V:d.V,radius,radiusError,target,lineKN,lineUtil:lineKN/limit,totalKN,opening,ownedPunch:ownP,ownedDie:ownD,score});
+   out.push({punch:p.code,die:d.code,V:d.V,safeV:Vs,mode:byRadius?'radius':'safe-v',relieved:relieved.has(p.code),radius,radiusError,target,lineKN,lineUtil:lineKN/limit,totalKN,opening,ownedPunch:ownP,ownedDie:ownD,score});
   }
  }
  out.sort((a,b)=>a.score-b.score);
- return {candidates:out,rejected,target};
+ return {candidates:out,rejected,target,safeV:Vs,factor:f,mode:byRadius?'radius':'safe-v'};
 }
 // Shortlist for the collision study: the best pair, then the same die with taller punches
 // (taller punches clear formed flanges and box walls), then the next-best die.
-export function studyShortlist(ranked,count=4){const pick=[],key=c=>c.punch+'|'+c.die,has=c=>pick.some(p=>key(p)===key(c));if(!ranked.length)return pick;
+// Goosenecks with a loaded outline are always tried (before BIU-233's drawn profile), up to two of them.
+export function studyShortlist(ranked,count=4){const out=shortlistInner(ranked,count),die=ranked[0]?.die,seen=new Set();
+ const g=ranked.filter(c=>c.relieved&&!seen.has(c.punch)&&seen.add(c.punch)).sort((a,b)=>(a.punch==='BIU-233')-(b.punch==='BIU-233')||(a.die!==die)-(b.die!==die)).slice(0,2);
+ for(const c of g){const best=ranked.find(x=>x.punch===c.punch&&x.die===die)??c;if(out.some(x=>x.punch===best.punch&&x.die===best.die))continue;if(out.length>=count+1)out.splice(out.findLastIndex(x=>!x.relieved),1);out.push(best);}
+ return out;}
+function shortlistInner(ranked,count){const pick=[],key=c=>c.punch+'|'+c.die,has=c=>pick.some(p=>key(p)===key(c));if(!ranked.length)return pick;
  const dieOrder=[...new Set(ranked.map(c=>c.die))],H=code=>punchH.get(code)??0;
  const first=ranked[0];pick.push(first);
  const sameDie=ranked.filter(c=>c.die===first.die);

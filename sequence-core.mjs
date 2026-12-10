@@ -17,6 +17,7 @@ export function toolProfiles(noseY=0,t={v:8,punchR:1,punchH:100,dieH:60}){
  if(t.profile==='BIU-233'){const tip=punch.slice(3,36);punch=[[-50,noseY+200],[10,noseY+200],[10,noseY+170],[-20,noseY+140],[-20,noseY+65],[nx,noseY+rise],...tip.slice(1),[-50,noseY+60]];}
  const half=t.v/2,outer=t.dieWidth?t.dieWidth/2:half+12,depth=half/Math.tan(rad(da/2));
  const die=[[-outer,-t.dieH],[-outer,0],[-half,0],[0,-depth],[half,0],[outer,0],[outer,-t.dieH]];
+ if(t.outline?.length>2)punch=t.outline.map(([x,y])=>[x,noseY+y]);
  if(t.reliefToOperator)punch=punch.map(([x,y])=>[-x,y]);
  return {die,punch};
 }
