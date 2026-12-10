@@ -29,8 +29,10 @@ export function rankTools(part,limits,owned=new Set(),relieved=new Set(),onlyRel
    const radius=predictedRadius(d.V,part.material,p.R),radiusError=byRadius?Math.abs(radius-target):(d.V<Vs?2:1)*Math.abs(d.V-Vs)*f;
    const ownP=owned.has(p.code),ownD=owned.has(d.code);
    // Owned tools are preferred unless another tool matches the radius much better: 0.35 t penalty per tool not owned.
-   const score=(relieved.has(p.code)?.3*t:0)+radiusError+(useOwned?(!ownP)*.35*t+(!ownD)*.35*t:0)+.02*t*(lineKN/limit)+.0001*(p.H+d.H);
-   out.push({punch:p.code,die:d.code,V:d.V,safeV:Vs,mode:byRadius?'radius':'safe-v',relieved:relieved.has(p.code),radius,radiusError,target,lineKN,lineUtil:lineKN/limit,totalKN,opening,ownedPunch:ownP,ownedDie:ownD,score});
+   // Punch tip radius should sit close to the inside radius (never much larger: that forces a bigger radius).
+   const insideR=byRadius?target:f*d.V,punchRError=Math.abs(p.R-insideR)*(p.R>insideR?3:1);
+   const score=(relieved.has(p.code)?.3*t:0)+radiusError+.6*punchRError+(useOwned?(!ownP)*.35*t+(!ownD)*.35*t:0)+.02*t*(lineKN/limit)+.0001*(p.H+d.H);
+   out.push({punch:p.code,die:d.code,V:d.V,safeV:Vs,mode:byRadius?'radius':'safe-v',relieved:relieved.has(p.code),radius,radiusError,target,punchR:p.R,insideR,punchRError,lineKN,lineUtil:lineKN/limit,totalKN,opening,ownedPunch:ownP,ownedDie:ownD,score});
   }
  }
  out.sort((a,b)=>a.score-b.score);
