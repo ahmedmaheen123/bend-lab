@@ -16,7 +16,7 @@ export function outsideFirst(model){
  for(const h of tree){if(hand.has(h.bend))continue;let panel=h.parent;while(incoming.has(panel)){const inner=incoming.get(panel);if(inner.bend!==h.bend&&!hand.has(inner.bend))needs[inner.bend].add(h.bend);panel=inner.parent;}}
  const levels=[],visiting=new Set();
  function level(id){if(levels[id]!==undefined)return levels[id];if(visiting.has(id))throw Error('Outside-first order is ambiguous for this linked bend network. No automatic order was applied.');visiting.add(id);levels[id]=needs[id].size?1+Math.max(...[...needs[id]].map(level)):0;visiting.delete(id);return levels[id];}
- needs.forEach((_,i)=>level(i));const base=model.bends.map((_,i)=>i).filter(i=>model.bends[i].hemOf===undefined).sort((a,b)=>levels[a]-levels[b]||a-b),order=base.flatMap(i=>[i,...model.bends.map((b,j)=>j).filter(j=>model.bends[j].hemOf===i)]);return {levels,requires:needs.map(s=>[...s]),order};
+ needs.forEach((_,i)=>level(i));const base=model.bends.map((_,i)=>i).filter(i=>model.bends[i].hemOf===undefined).sort((a,b)=>levels[a]-levels[b]||a-b),hb=model.contours?handBends(model):new Map(),ordered=[...base.filter(i=>!hb.has(i)),...base.filter(i=>hb.has(i))],order=ordered.flatMap(i=>[i,...model.bends.map((b,j)=>j).filter(j=>model.bends[j].hemOf===i)]);return {levels,requires:needs.map(s=>[...s]),order};
 }
 export function handBends(model){if(!model.handBends)model.handBends=model.contours&&model.bends?detectHandBends(model):new Map();return model.handBends;}
 // Operations that do not follow the outside-first tiers: hand bends, and hem flatten steps (after their pre-bend).
