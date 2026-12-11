@@ -20,6 +20,19 @@ export function buildToolLayout(model,input=model.setup??{}){
  const points=model.contours[0],dx=Math.max(...points.map(p=>p[0]))-Math.min(...points.map(p=>p[0])),dy=Math.max(...points.map(p=>p[1]))-Math.min(...points.map(p=>p[1])),gap=Math.ceil(Math.hypot(dx,dy)+80),extent=stations.reduce((n,s)=>n+s.envelope,0)+gap*(stations.length-1),bed=Number(input.toolLength??3100);
  if(extent>bed)throw Error(`Stations need ${extent.toFixed(0)} mm of bed including clearance gaps; available bed span is ${bed} mm.`);let cursor=-extent/2;
  stations.forEach((s,i)=>{s.id=i+1;const localMin=s.runs[0].offset-s.runs[0].length/2;s.center=cursor-localMin;s.segments=[];s.gaps=[];s.runs.forEach((r,k)=>{let z=s.center+r.offset-r.length/2;for(const length of r.pieces){s.segments.push({length,center:z+length/2,station:s.id,run:k});z+=length;}if(k){const prev=s.runs[k-1],start=s.center+prev.offset+prev.length/2;s.gaps.push({start,end:s.center+r.offset-r.length/2,length:s.center+r.offset-r.length/2-start});}});cursor+=s.envelope+gap;});
+ // Horn segments (WILA /11: 100 mm horn left + 100 mm horn right; /9: 4" + 4"). A run of at least two horn pieces gets a
+ // horn-left piece at its left end, a horn-right piece at its right end and standard fillers between; dies stay standard.
+ if(input.horns){const H=Number(input.hornSeg)||100,fill=[200,100,40,35,30,25,20];for(const s of stations){s.punchSegments=[];s.runs.forEach((r,k)=>{const start=s.center+r.offset-r.length/2;if(r.length+1e-6<2*H&&input.hornLayout==='gap'){ // short bend: facing pair (8") over it, round window at the chosen spot; punch runs past the bend ends
+   const at=Number.isFinite(Number(input.hornGapAt))&&input.hornGapAt!==''&&input.hornGapAt!==null?Number(input.hornGapAt):r.length/2,joint=start+at;r.horned=true;r.gapAt=joint;
+   s.punchSegments.push({length:H,center:joint-H/2,run:k,horn:'right'},{length:H,center:joint+H/2,run:k,horn:'left'});return;}
+  if(r.length+1e-6<2*H){r.horned=false;let z=start;for(const length of r.pieces){s.punchSegments.push({length,center:z+length/2,run:k,horn:null});z+=length;}return;}
+  r.horned=true;const pack=len=>{const out=[];let left=len;for(const f of fill)while(left+1e-6>=f){out.push(f);left-=f;}if(left>1e-6){if(out.length)out[out.length-1]+=left;else out.push(left);}return out;};
+  let pieces;
+  if(input.hornLayout==='gap'){ // facing pair: horn-right piece then horn-left piece -> the two half-notches make one round window
+   const at=Math.min(r.length-H,Math.max(H,Number.isFinite(Number(input.hornGapAt))&&input.hornGapAt!==''&&input.hornGapAt!==null?Number(input.hornGapAt):r.length/2));
+   pieces=[...pack(at-H).map(m=>[m,null]),[H,'right'],[H,'left'],...pack(r.length-at-H).map(m=>[m,null])];r.gapAt=start+at;
+  }else pieces=[[H,'left'],...pack(r.length-2*H).map(m=>[m,null]),[H,'right']];
+  let z=start;for(const [length,horn] of pieces){s.punchSegments.push({length,center:z+length/2,run:k,horn});z+=length;}});s.hornNote=s.runs.every(r=>r.horned)?'':'Runs shorter than two horn pieces ('+(2*H)+' mm) use standard punch segments.';}}
  return {stations,gap,extent,unused:stock,setCount:count,source:'https://catalog.wilatooling.com/WILA-Catalog-USA/55/',note:'Separate punch and die sections for every continuous bend interval. No tooling across interrupted bend gaps. Mirrored gap patterns use separate fixed stations when needed. Up to 10 mm less tooling per run may be selected to fit confirmed stock. End relief and actual segment inventory require review.'};
 }
 export function stationFor(model,id,feed=1){return model.toolLayout?.stations.find(s=>s.assignments?s.assignments.some(a=>a.bend===id&&a.feed===feed):s.bends.includes(id));}

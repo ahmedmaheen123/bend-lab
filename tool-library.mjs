@@ -14,7 +14,7 @@ export const punches=[
  P('BIU-013',120,86,1,65),
  P('BIU-014',120,60,3,160),
  P('BIU-015',120,90,.6,60),
- P('BIU-021',163,28,1,70),
+ P('BIU-021',163,28,1,70,{horns:true,note:'Horn end pieces (R 0.984" notch) in your shop'}),
  P('BIU-022',163,80,1,80),
  P('BIU-023',163,86,1,65),
  P('BIU-224',163,86,.6,45),
@@ -30,7 +30,7 @@ export const punches=[
  P('BIU-036',200,90,1.2,100),
  P('BIU-038',200,60,12.5,225),
  // Kept from the original app: profile reconstructed from your supplied drawing (relief toward operator).
- P('BIU-233',200,80,3,90,{source:'original',profile:'BIU-233',reliefToOperator:true,note:'Profile from the supplied drawing'}),
+ P('BIU-233',200,80,3,90,{source:'original',profile:'BIU-233',reliefToOperator:true,horns:true,note:'Profile from the supplied drawing · horn end pieces in your shop'}),
  // H=200 / H=163 family read from WILA product pages (2026-12-11).
  P('BIU-034',200,60,3,160),
  P('BIU-035',200,90,.6,60),
