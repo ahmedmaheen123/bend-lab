@@ -24,3 +24,6 @@ select.locked{border:2px solid #d9822b;font-weight:600}
 .flip-dir{padding:0 6px;font-size:13px}
 
 .hem-info{color:#9a3412;font-weight:600}
+
+.hem-row{background:#fef2f2}
+.hem-row td:nth-child(2){color:#9a3412;font-weight:700}

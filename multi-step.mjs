@@ -1,3 +1,4 @@
+import {hingeOf} from './hem-ops.mjs';
 import * as THREE from './vendor/three.module.js';
 import {foldMatrices} from './multi-core.mjs';
 const V=p=>new THREE.Vector3(...p),clamp=x=>Math.max(-1,Math.min(1,x));
@@ -16,7 +17,7 @@ export function matchStep(model,mesh,onProgress=()=>{}){
  for(let flip=0;flip<2;flip++)for(let q=0;q<4;q++){
   const zz=n.clone().multiplyScalar(flip?-1:1),xx=x.clone().multiplyScalar(Math.cos(q*Math.PI/2)).addScaledVector(y,Math.sin(q*Math.PI/2)),yy=zz.clone().cross(xx),center=base.center.clone().addScaledVector(n,-thickness/2),alignment=new THREE.Matrix4().makeBasis(xx,yy,zz);alignment.setPosition(center.clone().sub(root.center.clone().applyMatrix4(alignment)));
   let beam=[{angles:model.bends.map(()=>0),assigned:new Set(),score:0}];
-  for(const id of bOrder){const next=[];for(const state of beam){const h=model.tree.find(h=>h.bend===id),mats=foldMatrices(model,state.angles,order,order.length),pm=alignment.clone().multiply(mats[h.parent]),axis=V([...model.bends[id].v,0]).transformDirection(pm),pn=new THREE.Vector3(0,0,1).transformDirection(pm),choices=new Set();for(const plane of planes)for(const sign of [-1,1]){const target=plane.normal.clone().multiplyScalar(sign);if(Math.abs(axis.dot(target))>.001)continue;const angle=Math.atan2(axis.dot(pn.clone().cross(target)),clamp(pn.dot(target)))*180/Math.PI/h.sign;const rounded=Math.round(angle*100)/100;if(Math.abs(rounded)>=1&&Math.abs(rounded)<=170)choices.add(rounded);}
+  for(const id of bOrder){const next=[];for(const state of beam){const h=hingeOf(model,id),mats=foldMatrices(model,state.angles,order,order.length),pm=alignment.clone().multiply(mats[h.parent]),axis=V([...model.bends[id].v,0]).transformDirection(pm),pn=new THREE.Vector3(0,0,1).transformDirection(pm),choices=new Set();for(const plane of planes)for(const sign of [-1,1]){const target=plane.normal.clone().multiplyScalar(sign);if(Math.abs(axis.dot(target))>.001)continue;const angle=Math.atan2(axis.dot(pn.clone().cross(target)),clamp(pn.dot(target)))*180/Math.PI/h.sign;const rounded=Math.round(angle*100)/100;if(Math.abs(rounded)>=1&&Math.abs(rounded)<=170)choices.add(rounded);}
    for(const angle of choices){const angles=[...state.angles];angles[id]=angle;const assigned=new Set([...state.assigned,id]),matrices=foldMatrices(model,angles,order,order.length);let score=0;for(let i=0;i<model.panels.length;i++)if(i!==model.root&&ancestors[i].every(b=>assigned.has(b)))score+=scorePanel(i,alignment.clone().multiply(matrices[i]));next.push({angles,assigned,score});}}
    beam=next.sort((a,b)=>a.score-b.score).slice(0,32);if(!beam.length)break;
   }

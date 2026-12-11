@@ -1,3 +1,4 @@
+import {applyHems} from './hem-ops.mjs';
 import {multiFromDXF} from './multi-core.mjs';
 import {matchStep} from './multi-step.mjs';
 import {studyMulti} from './multi-study.mjs';
@@ -15,7 +16,7 @@ function autoStudy(model,d){const trials=[],list=d.autoTools.flatMap(c=>c.reliev
   if(r.feasible!==false&&(!best||(!best.r.clear&&(r.clear||sev<best.sev))))best={r,c,sev};
   if(best?.r.clear)break;}
  return {best,trials};}
-self.onmessage=e=>{try{const d=e.data,model=multiFromDXF(d.dxf,d.units,d.layers);model.setup=d.setup;
+self.onmessage=e=>{try{const d=e.data,model=multiFromDXF(d.dxf,d.units,d.layers);model.setup=d.setup;if(d.action==='study'&&Array.isArray(d.angles))d.angles=applyHems(model,d.angles);
  if(d.action==='fit')self.postMessage({ok:true,result:matchStep(model,d.mesh,p=>self.postMessage({progress:p,stage:'Matching STEP faces'}))});
  else if(d.autoTools?.length){const {best,trials}=autoStudy(model,d);
   if(!best)self.postMessage({ok:true,result:{feasible:false,clear:false,order:[],events:[],reason:'Blocked with every punch/die pair tried, including the lowest tool stacks. Reasons per pair are listed under Tool choice. Common causes: tall flanges that exceed the opening (check the lower holder height), or force over the limit.',toolTrials:trials}});

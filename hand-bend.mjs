@@ -4,7 +4,7 @@ const area=pts=>{let s=0;for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1
 const centroid=pts=>pts.reduce((c,p)=>[c[0]+p[0]/pts.length,c[1]+p[1]/pts.length],[0,0]);
 export function detectHandBends(model){
  const found=new Map(),holes=(model.contours??[]).slice(1).filter(c=>c.length>=3).map(c=>({c:centroid(c),a:area(c)})).filter(h=>h.a>0);
- model.bends.forEach((g,id)=>{
+ model.bends.forEach((g,id)=>{if(g.hemOf!==undefined)return;
   const p0=g.segments[0].a,v=[g.v[0],g.v[1]],len=Math.hypot(...v)||1,u=[v[0]/len,v[1]/len];
   const along=p=>(p[0]-p0[0])*u[0]+(p[1]-p0[1])*u[1],off=p=>Math.abs((p[0]-p0[0])*u[1]-(p[1]-p0[1])*u[0]);
   const ts=g.segments.flatMap(s=>[along(s.a),along(s.b)]),lo=Math.min(...ts),hi=Math.max(...ts);

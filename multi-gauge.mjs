@@ -1,3 +1,4 @@
+import {hingeOf} from './hem-ops.mjs';
 import {Mesh,Vector3} from './vendor/three.module.js';
 import {panelGeometry} from './multi-core.mjs';
 import {boxCollider,checkMeshes} from './collision-core.mjs';
@@ -14,7 +15,7 @@ function distance(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],u=clamp(((p[0]-a[0])*dx
 function inside(p,poly){let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if(distance(p,a,b)<1e-5)return true;if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])c=!c;}return c;}
 function parked(reason,requested=[]){return [-100,100].map((z,i)=>({x:525,y:-50,z,supportDepth:12,valid:false,reason,requested:requested[i]??null,state:'Parked · unreachable setup'}));}
 export function gaugeTarget(model,frame,t){
- const h=model.tree.find(h=>h.bend===frame.id),mat=frame.placement.clone().multiply(frame.matrices[h.parent]),zs=model.bends[frame.id].segments.flatMap(s=>[s.a,s.b]).map(p=>new Vector3(...p,0).applyMatrix4(mat).z),lo=Math.min(...zs),hi=Math.max(...zs),outline=model.contours[0],outside=(a,b)=>outline.some((v,i)=>distance(a,v,outline[(i+1)%outline.length])<.02&&distance(b,v,outline[(i+1)%outline.length])<.02),edges=[];
+ const h=hingeOf(model,frame.id),mat=frame.placement.clone().multiply(frame.matrices[h.parent]),zs=model.bends[frame.id].segments.flatMap(s=>[s.a,s.b]).map(p=>new Vector3(...p,0).applyMatrix4(mat).z),lo=Math.min(...zs),hi=Math.max(...zs),outline=model.contours[0],outside=(a,b)=>outline.some((v,i)=>distance(a,v,outline[(i+1)%outline.length])<.02&&distance(b,v,outline[(i+1)%outline.length])<.02),edges=[];
  const normals=model.panels.map((_,i)=>new Vector3(0,0,1).transformDirection(frame.placement.clone().multiply(frame.matrices[i])));
  const formed=model.hinges.filter(h=>h.bend!==frame.id&&Math.abs(normals[h.panels[0]].dot(normals[h.panels[1]]))<.999).flatMap(h=>model.bends[h.bend].segments.map(segment=>({...segment,panels:h.panels})));
  model.panels.forEach((panel,i)=>{const matrix=frame.placement.clone().multiply(frame.matrices[i]),normal=normals[i],inverse=matrix.clone().invert();for(const poly of panel.polys)for(let j=0;j<poly.length;j++){const a=poly[j],b=poly[(j+1)%poly.length],corner=formed.find(e=>e.panels.includes(i)&&distance(a,e.a,e.b)<.02&&distance(b,e.a,e.b)<.02);if(outside(a,b)||corner)edges.push({a:new Vector3(...a,0).applyMatrix4(matrix),b:new Vector3(...b,0).applyMatrix4(matrix),normal,inverse,panel,matrix,corner,kind:corner?'Supported bend corner':Math.abs(normal.y)>.999?'Supported flat edge':'Supported formed flange edge',contactNormals:corner?corner.panels.map(i=>normals[i]):[normal]});}});

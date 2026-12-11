@@ -1,3 +1,4 @@
+import {hingeOf} from './hem-ops.mjs';
 import {stationFor} from './tool-stations.mjs';
 import {pressSetup} from './press-setup.mjs';
 import {gaugeTarget,movingGauge} from './multi-gauge.mjs';
@@ -7,7 +8,7 @@ import {foldMatrices} from './multi-core.mjs';
 const V=p=>new THREE.Vector3(...p),smooth=t=>t*t*(3-2*t);
 export function hingeError(model,matrices){let max=0;for(const h of model.hinges){const g=model.bends[h.bend];for(const s of g.segments)for(const p of [s.a,s.b])max=Math.max(max,V([...p,0]).applyMatrix4(matrices[h.panels[0]]).distanceTo(V([...p,0]).applyMatrix4(matrices[h.panels[1]])));}return max;}
 export function multiStation(model,angles,order,step,fraction,thickness,feed=1,shift=null){
- const matrices=foldMatrices(model,angles,order,step+fraction),id=order[step],h=model.tree.find(h=>h.bend===id),g=model.bends[id],points=g.segments.flatMap(s=>[s.a,s.b]),center=points.reduce((p,a)=>p.add(V([...a,0])),new THREE.Vector3()).divideScalar(points.length).applyMatrix4(matrices[h.parent]),axis=V([...g.v,0]).transformDirection(matrices[h.parent]),pn=new THREE.Vector3(0,0,1).transformDirection(matrices[h.parent]),cn=new THREE.Vector3(0,0,1).transformDirection(matrices[h.child]);
+ const matrices=foldMatrices(model,angles,order,step+fraction),id=order[step],h=hingeOf(model,id),g=model.bends[id],points=g.segments.flatMap(s=>[s.a,s.b]),center=points.reduce((p,a)=>p.add(V([...a,0])),new THREE.Vector3()).divideScalar(points.length).applyMatrix4(matrices[h.parent]),axis=V([...g.v,0]).transformDirection(matrices[h.parent]),pn=new THREE.Vector3(0,0,1).transformDirection(matrices[h.parent]),cn=new THREE.Vector3(0,0,1).transformDirection(matrices[h.child]);
  let ny=pn.clone().add(cn).normalize();const centroid=i=>model.panels[i].polys[0].reduce((p,a)=>p.add(V([...a,0])),new THREE.Vector3()).divideScalar(model.panels[i].polys[0].length).applyMatrix4(matrices[i]).sub(center);
  if(angles[id]<0)ny.negate();axis.multiplyScalar(feed);const nx=ny.clone().cross(axis).normalize(),rotation=new THREE.Matrix4().set(nx.x,nx.y,nx.z,0,ny.x,ny.y,ny.z,0,axis.x,axis.y,axis.z,0,0,0,0,1),halfAngle=Math.abs(angles[id]*fraction)*Math.PI/360,offset=thickness/(2*Math.cos(halfAngle)),depth=-pressSetup(model.setup).tools.v/2*Math.tan(halfAngle)+offset,position=new THREE.Vector3(0,depth,0).sub(center.clone().applyMatrix4(rotation));const station=stationFor(model,id,feed);if(shift===null&&station){const zs=points.map(p=>V([...p,0]).applyMatrix4(matrices[h.parent]).sub(center).dot(axis));shift=station.center-(Math.min(...zs)+Math.max(...zs))/2;}position.z+=shift??0;rotation.setPosition(position);
  // Raise the rounded punch tip to tangent contact with both upper sheet faces.
