@@ -1,4 +1,5 @@
 import {installedSegments} from './tool-stations.mjs';
+import {toolPieces} from './tool-horns.mjs';
 import {gaugeBoxes} from './multi-gauge.mjs';
 import * as THREE from './vendor/three.module.js';
 import {toolProfiles,trialTools,selfCrossing} from './sequence-core.mjs';
@@ -19,7 +20,7 @@ export function trianglePenetrates(tri,c){if(!overlap(bounds(tri),c))return fals
  const a=poly[0];for(let i=1;i<poly.length-1;i++){const b=poly[i].map((x,k)=>x-a[k]),c=poly[i+1].map((x,k)=>x-a[k]);if(Math.hypot(b[1]*c[2]-b[2]*c[1],b[2]*c[0]-b[0]*c[2],b[0]*c[1]-b[1]*c[0])>1e-8)return true;}return false;
 }
 export function collidersFor(m,frame){const t=trialTools(m),profiles=toolProfiles(frame.nose,t),out=[];
- for(const segment of installedSegments(t))for(const [name,poly] of [['Punch',profiles.punch],['Die',profiles.die]]){const vs=poly.map(p=>new THREE.Vector2(...p));for(const face of THREE.ShapeUtils.triangulateShape(vs,[]))out.push(prism(face.map(i=>poly[i]),segment.length,name,segment.center));}
+ for(const {name,poly,length,center} of toolPieces(t,profiles)){const vs=poly.map(p=>new THREE.Vector2(...p));for(const face of THREE.ShapeUtils.triangulateShape(vs,[]))out.push(prism(face.map(i=>poly[i]),length,name,center));}
  out.push(...gaugeBoxes(frame.gauge).map(boxCollider));
  out.push(...BendMachine.boxes(frame.nose,t,m.machine).filter(b=>!b.name.includes('screen')&&!b.name.includes('cap')).map(boxCollider));return out;
 }
