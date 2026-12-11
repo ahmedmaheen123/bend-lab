@@ -18,3 +18,7 @@ main{max-width:1500px;margin:auto;padding:32px}h1{font-size:36px;margin:8px 0}h2
 .collision-banner{background:#fde8e8;border:1px solid #d33;color:#8a1010;padding:6px 8px;border-radius:6px;font-weight:600;margin:6px 0}
 
 select.locked{border:2px solid #d9822b;font-weight:600}
+
+.hand-row td:nth-child(2){color:#b45309;font-weight:700}
+.hand-row{background:#fff7ed}
+.flip-dir{padding:0 6px;font-size:13px}

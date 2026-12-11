@@ -1,3 +1,4 @@
+import {detectHandBends} from './hand-bend.mjs';
 // The base is the most central panel (fewest bends to the farthest flange), largest area on a tie, so a
 // big side flange is never mistaken for the base. Outer flange bends are peeled toward it.
 function centredTree(model){
@@ -10,10 +11,13 @@ function centredTree(model){
 // Peel outer flange bends toward the base panel. A bend carrying an
 // outer bend must wait for it; independent bends in the same tier may swap.
 export function outsideFirst(model){
- const tree=centredTree(model),needs=model.bends.map(()=>new Set()),incoming=new Map(tree.map(h=>[h.child,h]));
- for(const h of tree){let panel=h.parent;while(incoming.has(panel)){const inner=incoming.get(panel);if(inner.bend!==h.bend)needs[inner.bend].add(h.bend);panel=inner.parent;}}
+ const tree=centredTree(model),hand=handBends(model),needs=model.bends.map(()=>new Set()),incoming=new Map(tree.map(h=>[h.child,h]));
+ // Hand bends are formed by the operator: they neither wait for outer bends nor hold inner ones back.
+ for(const h of tree){if(hand.has(h.bend))continue;let panel=h.parent;while(incoming.has(panel)){const inner=incoming.get(panel);if(inner.bend!==h.bend&&!hand.has(inner.bend))needs[inner.bend].add(h.bend);panel=inner.parent;}}
  const levels=[],visiting=new Set();
  function level(id){if(levels[id]!==undefined)return levels[id];if(visiting.has(id))throw Error('Outside-first order is ambiguous for this linked bend network. No automatic order was applied.');visiting.add(id);levels[id]=needs[id].size?1+Math.max(...[...needs[id]].map(level)):0;visiting.delete(id);return levels[id];}
  needs.forEach((_,i)=>level(i));return {levels,requires:needs.map(s=>[...s]),order:model.bends.map((_,i)=>i).sort((a,b)=>levels[a]-levels[b]||a-b)};
 }
-export function outerCandidates(levels,done){const left=levels.map((_,i)=>i).filter(i=>!done.includes(i)),tier=Math.min(...left.map(i=>levels[i]));return left.filter(i=>levels[i]===tier);}
+export function handBends(model){if(!model.handBends)model.handBends=model.contours&&model.bends?detectHandBends(model):new Map();return model.handBends;}
+// Press bends go tier by tier (outside first); hand bends may go at any step.
+export function outerCandidates(levels,done,hand=new Map()){const left=levels.map((_,i)=>i).filter(i=>!done.includes(i)),press=left.filter(i=>!hand.has(i)),tier=Math.min(...press.map(i=>levels[i]));return [...press.filter(i=>levels[i]===tier),...left.filter(i=>hand.has(i))];}
