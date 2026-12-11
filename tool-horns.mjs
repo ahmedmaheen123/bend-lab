@@ -15,7 +15,7 @@ export function toolPieces(t,profiles){
    const T=h.tip??10,R=h.radius??25,yc=tipY+T+R,lo=seg.center-seg.length/2,hi=seg.center+seg.length/2,cut=seg.horn==='left';
    const add=(y0,y1,depth)=>{const poly=band(profiles.punch,y0,y1);if(poly.length<3)return;const a=cut?lo+depth:lo,b=cut?hi:hi-depth;if(b-a>.5)out.push({name:'Punch',poly,length:b-a,center:(a+b)/2,horned:depth>0});};
    add(tipY,tipY+T,0);
-   const n=6;for(let i=0;i<n;i++){const y0=tipY+T+2*R*i/n,y1=tipY+T+2*R*(i+1)/n,far=Math.max(Math.abs(y0-yc),Math.abs(y1-yc));add(y0,y1,Math.sqrt(Math.max(0,R*R-far*far)));}
+   const n=12;for(let i=0;i<n;i++){const y0=tipY+T+2*R*i/n,y1=tipY+T+2*R*(i+1)/n,far=Math.max(Math.abs(y0-yc),Math.abs(y1-yc));add(y0,y1,Math.sqrt(Math.max(0,R*R-far*far)));}
    add(tipY+T+2*R,topY,0);
   }
  }
