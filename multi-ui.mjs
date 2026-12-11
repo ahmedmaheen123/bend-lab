@@ -165,8 +165,8 @@ function frontView(){if(!controls||!valid())return;formingCamera.cancel?.();came
 if($('hornDemo'))$('hornDemo').onclick=()=>{
  // With your own part loaded and matched (e.g. 2F09010), run the horn setup on it; otherwise use the deep box.
  if(model&&valid()&&!String(name).startsWith('Horn demo')&&!String(name).startsWith('Rectangular tray')){
-  $('toolMode').value='segmented';$('segmentSets').value='2';if($('autoTools'))$('autoTools').checked=false;if($('preferGooseneck'))$('preferGooseneck').checked=false;$('punchHorns').checked=true;if($('hornSet'))$('hornSet').value='101.6';if($('hornLayout'))$('hornLayout').value='gap';$('setupPunch').value='BIU-233';punchFlip=false;updateForces();model.setup=setup();invalidate();rebuild();table();$('multiReviewed').checked=true;$('machineMulti').checked=true;refresh();
-  $('multiStatus').textContent=`Horn demo on ${name}: BIU-233 gooseneck with horn end pieces. Searching the sequence…`;hornDemoView=true;runSearch();return;}
+  $('toolMode').value='segmented';$('segmentSets').value='2';if($('autoTools'))$('autoTools').checked=false;if($('preferGooseneck'))$('preferGooseneck').checked=false;$('punchHorns').checked=true;if($('hornSet'))$('hornSet').value='101.6';if($('hornLayout'))$('hornLayout').value='gap';$('setupPunch').value='BIU-021';punchFlip=false;updateForces();model.setup=setup();invalidate();rebuild();table();$('multiReviewed').checked=true;$('machineMulti').checked=true;refresh();
+  $('multiStatus').textContent=`Horn demo on ${name}: BIU-021 knife punch, /9 horn pieces facing (round window). Searching the sequence…`;hornDemoView=true;runSearch();return;}
  if(!hornDemoCached){hornDemoCached=true;Promise.all([partGet('last-dxf'),partGet('last-step')]).then(([dx,st])=>{if(dx&&st){hornDemoPending=true;$('multiStatus').textContent=`Horn demo: loading your last part ${dx.name}…`;loadDXF(dx.text,dx.name);const input=$('multiSTEP'),dt=new DataTransfer();dt.items.add(new File([st.bytes],st.name));input.files=dt.files;input.onchange();}else{$('hornDemo').onclick();}hornDemoCached=false;});return;}
  const F=60,W=100,L=150,line=(a,b,l)=>['0','LINE','8',l,'10',a[0],'20',a[1],'11',b[0],'21',b[1]],outline=[[0,F],[F,F],[F,0],[F+W,0],[F+W,F],[2*F+W,F],[2*F+W,F+L],[F+W,F+L],[F+W,2*F+L],[F,2*F+L],[F,F+L],[0,F+L]],bend=[[[F,F],[F,F+L]],[[F+W,F],[F+W,F+L]],[[F,F],[F+W,F]],[[F,F+L],[F+W,F+L]]];
  const d=['0','SECTION','2','HEADER','9','$INSUNITS','70','4','0','ENDSEC','0','SECTION','2','ENTITIES',...outline.flatMap((p,i)=>line(p,outline[(i+1)%outline.length],'CUT')),...bend.flatMap(s=>line(...s,'BEND')),'0','ENDSEC','0','EOF',''].join('\n');
@@ -204,4 +204,4 @@ $('exportMP4').onclick=async()=>{
 };
 window.addEventListener('pagehide',()=>{videoAbort?.abort();if(videoURL)URL.revokeObjectURL(videoURL);});
 
-const BUILD='2026-12-11.9';try{const metaB=document.querySelector?.('meta[name=bendlab-build]')?.content;if($('buildInfo'))$('buildInfo').textContent='Bend Lab build '+BUILD+(metaB&&metaB!==BUILD?' — old files are cached: press Ctrl+F5 to load the update.':'');}catch(e){}
+const BUILD='2026-12-11.10';try{const metaB=document.querySelector?.('meta[name=bendlab-build]')?.content;if($('buildInfo'))$('buildInfo').textContent='Bend Lab build '+BUILD+(metaB&&metaB!==BUILD?' — old files are cached: press Ctrl+F5 to load the update.':'');}catch(e){}

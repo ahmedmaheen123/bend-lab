@@ -14,7 +14,7 @@ export const punches=[
  P('BIU-013',120,86,1,65),
  P('BIU-014',120,60,3,160),
  P('BIU-015',120,90,.6,60),
- P('BIU-021',163,28,1,70,{horns:true,note:'Horn end pieces (R 0.984" notch) in your shop'}),
+ P('BIU-021',163,28,1,70,{horns:true,knife:true,note:'Knife punch (28°) · horn end pieces (R 0.984" notch) in your shop'}),
  P('BIU-022',163,80,1,80),
  P('BIU-023',163,86,1,65),
  P('BIU-224',163,86,.6,45),
