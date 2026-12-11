@@ -16,3 +16,5 @@ main{max-width:1500px;margin:auto;padding:32px}h1{font-size:36px;margin:8px 0}h2
 .tool-choice{font-size:12px;line-height:1.6;background:#f3f7ee;border:1px solid #dbe6cf;border-radius:8px;padding:10px 12px;color:#2f4a27;margin:8px 0}.tool-choice .tool-alts{margin:6px 0 0;padding-left:18px}#ownedTools{display:block;width:100%;box-sizing:border-box;margin-top:7px;border:1px solid #cbd6dd;border-radius:6px;padding:8px;font:inherit;font-size:12px}
 
 .collision-banner{background:#fde8e8;border:1px solid #d33;color:#8a1010;padding:6px 8px;border-radius:6px;font-weight:600;margin:6px 0}
+
+select.locked{border:2px solid #d9822b;font-weight:600}
