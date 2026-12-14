@@ -2,13 +2,21 @@ import {hingeOf} from './hem-ops.mjs';
 import {Mesh,Vector3} from './vendor/three.module.js';
 import {panelGeometry} from './multi-core.mjs';
 import {boxCollider,checkMeshes} from './collision-core.mjs';
+import {pressSetup} from './press-setup.mjs';
 const collisionCache=new WeakMap();
 function sheetMeshes(model,frame,t){let entry=collisionCache.get(model);if(!entry||entry.t!==t){entry?.meshes.forEach(m=>m.geometry.dispose());entry={t,meshes:model.panels.map(p=>new Mesh(panelGeometry(p,t)))};collisionCache.set(model,entry);}entry.meshes.forEach((m,i)=>{m.matrixAutoUpdate=false;m.matrix.copy(frame.placement).multiply(frame.matrices[i]);m.updateMatrixWorld(true);});return entry.meshes;}
 let fingerW=10;
 // Finger width along the bend line: SafanDarley does not publish it, so it is a setting (measure your stop face).
-export function fingerBoxes(p,i=0){return [
-{name:`Backgauge ${i+1}`,size:[40,8,fingerW],at:[p.x+20,p.y+4,p.z],finish:'silver'},
-{name:`Backgauge support ledge ${i+1}`,size:[p.supportDepth??12,6,fingerW],at:[p.x-(p.supportDepth??12)/2,p.y-3,p.z],finish:'silver'}];}
+// Finger profile (side view): flat underside level with the support ledge, a stepped stop tip (step 1 is the stop face,
+// step 2 behind it) and a thick arm running back to the crossbar.
+export const fingerProfile={under:6,tip:[15,8],step:[20,14],arm:20,head:150};
+export function fingerBoxes(p,i=0){const F=fingerProfile,w=fingerW,aw=Math.max(w,20),y0=p.y-F.under;return [
+{name:`Backgauge ${i+1}`,size:[F.tip[0],F.tip[1]+F.under,w],at:[p.x+F.tip[0]/2,y0+(F.tip[1]+F.under)/2,p.z],finish:'silver'},
+{name:`Backgauge ${i+1}`,size:[F.step[0],F.step[1]+F.under,w],at:[p.x+F.tip[0]+F.step[0]/2,y0+(F.step[1]+F.under)/2,p.z],finish:'silver'},
+{name:`Backgauge arm ${i+1}`,size:[F.head,F.arm+F.under,aw],at:[p.x+F.tip[0]+F.step[0]+F.head/2,y0+(F.arm+F.under)/2,p.z],finish:'silver'},
+{name:`Backgauge support ledge ${i+1}`,size:[p.supportDepth??12,6,w],at:[p.x-(p.supportDepth??12)/2,p.y-3,p.z],finish:'silver'}];}
+// The finger must never sit in the die or the lower holder.
+export function hitsDie(boxes,tools){const W=(tools.dieWidth??60)/2,H=tools.dieH??60;return boxes.some(b=>{const x0=b.at[0]-b.size[0]/2,x1=b.at[0]+b.size[0]/2,y0=b.at[1]-b.size[1]/2;return (x0<W&&x1>-W&&y0<0)||(x0<43.5&&x1>-43.5&&y0<-H);});}
 // Machine coordinates: +X behind the die; Z along the bed; Y vertical.
 // R zero is the die shoulder plane. Published (E-Brake 100-3100 spec sheet): X travel 550 mm (21.65 in), R reach 150 mm (5.9 in),
 // second stop 570 mm, third stop 1000 mm, dX on the right finger ±50 mm. Finger width/depth: not published (setting).
@@ -42,7 +50,7 @@ export function gaugeTarget(model,frame,t){{const w=Number(model.setup?.fingerWi
  for(let i=1;i<20;i++)probes.push(zMin+(zMax-zMin)*i/20);
  for(const e of edges){const a=Math.min(e.a.z,e.b.z),b=Math.max(e.a.z,e.b.z);if(b-a>=12)probes.push((a+b)/2,a+6,b-6);}
  const meshes=sheetMeshes(model,frame,t);
- const options=[...new Set(probes)].flatMap(candidate).filter(g=>!checkMeshes(meshes,fingerBoxes(g).map(boxCollider)).length);let reason='No reachable pair of supported flat edges, formed flange edges or bend corners found.';
+ const tools=pressSetup(model.setup).tools,all=[...new Set(probes)].flatMap(candidate),options=all.filter(g=>!hitsDie(fingerBoxes(g),tools)&&!checkMeshes(meshes,fingerBoxes(g).map(boxCollider)).length);let reason=all.length&&all.every(g=>hitsDie(fingerBoxes(g),tools))?'Finger would hit the die — the part cannot be located without touching the tooling.':'No reachable pair of supported flat edges, formed flange edges or bend corners found.';
  let best=null,bestRank=Infinity;for(let i=0;i<options.length;i++)for(let j=i+1;j<options.length;j++){const pair=[options[i],options[j]].sort((a,b)=>a.z-b.z);if(pair[1].z-pair[0].z<gaugeLimits.minSpacing)continue;if(Math.abs(pair[0].y-pair[1].y)>.05){reason='Rear edges need different support heights; both fingers share one height.';continue;}const L=gaugeLimits;if(pair.some(g=>g.x<L.minX||g.x>L.layOnX-L.retract)){reason=`Rear stop beyond X travel (${L.maxX} mm reach, ${L.layOnX} mm on the lay-on stop, ${L.retract} mm withdrawal).`;continue;}if(pair.some(g=>g.y<L.minR||g.y>L.maxR)){reason=`Support height outside R travel (${L.maxR-L.minR} mm).`;continue;}if(pair.some(g=>g.z<L.minZ||g.z>L.maxZ)){reason='Finger outside Z travel.';continue;}if(Math.abs(pair[0].x-pair[1].x)>L.maxDX){reason=`Rear stops differ by more than the ${L.maxDX} mm dX stroke of the Z2 finger.`;continue;}if(pair[1].z-pair[0].z<Math.max(L.minSpacing,fingerW+5)){reason='Fingers would overlap along the bed.';continue;}const y=Math.min(...pair.map(g=>g.y));const rank=(pair.every(g=>g.flatSupport)?0:2)+(pair.some(g=>g.x>L.maxX-L.retract)?1:0);if(rank<bestRank){best=pair.map(g=>({...g,y,...(g.x>L.maxX-L.retract?{layOn:true,state:g.state+' · lay-on (second) stop'}:{}),...(Math.abs(pair[0].x-pair[1].x)>.05?{dX:g.x-Math.min(pair[0].x,pair[1].x)}:{})}));bestRank=rank;if(rank===0)return best;}}
  if(best)return best;
  // One finger is enough when no pair fits: use the best single stop and move the other finger clear along the bed.
@@ -55,7 +63,7 @@ export function gaugeTarget(model,frame,t){{const w=Number(model.setup?.fingerWi
 export function gaugeBoxes(gauge){if(!gauge?.length)return [];const x=Math.min(800,Math.max(...gauge.map(g=>g.x))+230),y=gauge.reduce((n,g)=>n+g.y,0)/gauge.length;return [
 ...gauge.flatMap((p,i)=>[
 ...fingerBoxes(p,i),
-{name:`Backgauge arm ${i+1}`,size:[x-p.x-40,10,32],at:[(p.x+40+x)/2,p.y-11,p.z],finish:'silver'},
+...(x-p.x-185>1?[{name:`Backgauge arm ${i+1}`,size:[x-p.x-185,26,Math.max(fingerW,20)],at:[(p.x+185+x)/2,p.y+7,p.z],finish:'silver'}]:[]),
 {name:`Backgauge carriage ${i+1}`,size:[55,50,65],at:[x,p.y-35,p.z],finish:'body'},
 {name:`Backgauge stop bolt ${i+1}`,size:[12,12,12],at:[p.x+50,p.y-6,p.z],finish:'dark'}]),
 {name:'Backgauge Z crossbeam',size:[75,100,3100],at:[x,y-85,0],finish:'body'},

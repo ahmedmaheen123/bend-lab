@@ -216,12 +216,11 @@ add(fixed,gBox(9,43.5,lt-14,lt,-HL,HL),M.steel,{key:LK});   // die slot 18 mm
  for(let i=0;i<gaugeCount;i++){
   const f=new THREE.Group();gauge.add(f);
   const car=add(f,gRBox(-62,62,0,52,-66,66,8),M.graphite),cap=add(f,gRBox(-50,50,52,62,-56,56,4),M.lime);
-  // Finger like the SafanDarley type G: a long flat arm with a row of slots, a sliding lay-on block, and a stepped stop tip.
-  const riser=add(f,gBox(-58,-22,0,1,-14,14),M.dark),body=add(f,gBox(0,1,-16,-6,-16,16),M.alu);
-  const nose=add(f,gBox(0,40,0,8,-6,6),M.steel,{key:`Backgauge ${i+1}`}),ledge=add(f,gBox(-1,0,-6,0,-6,6),M.steel,{key:`Backgauge support ledge ${i+1}`});
-  const tipBase=add(f,gBox(0,40,-16,0,-16,16),M.steel);
-  const slots=[];for(let k=0;k<10;k++)slots.push(add(f,gRBox(-9,9,-6,-5.2,-5,5,2),M.black,{edges:false}));
-  const block=add(f,gRBox(-14,14,-6,8,-12,12,2),M.steel),knob=add(f,gCyl(5,10,'y',[0,13,0]),M.black);
+  // Finger (side view as on the machine): flat underside, stepped stop tip (front step = stop face), thick slotted arm.
+  const riser=add(f,gBox(-58,-22,0,1,-14,14),M.dark),body=add(f,gBox(0,1,-6,20,-10,10),M.alu);
+  const nose=add(f,gBox(0,15,-6,8,-6,6),M.steel,{key:`Backgauge ${i+1}`}),tipBase=add(f,gBox(15,35,-6,14,-6,6),M.steel,{key:`Backgauge ${i+1}`}),ledge=add(f,gBox(-1,0,-6,0,-6,6),M.steel,{key:`Backgauge support ledge ${i+1}`});
+  const slots=[];for(let k=0;k<10;k++)slots.push(add(f,gRBox(-9,9,20,20.8,-4,4,2),M.black,{edges:false}));
+  const block=add(f,gRBox(-14,14,-26,-6,-10,10,2),M.dark),knob=add(f,gCyl(4,8,'y',[0,24,0]),M.black);
   fingers.push({group:f,car,cap,riser,body,nose,ledge,tipBase,slots,block,knob});
  }
 
@@ -242,12 +241,12 @@ add(fixed,gBox(9,43.5,lt-14,lt,-HL,HL),M.steel,{key:LK});   // die slot 18 mm
   fingers.forEach((f,i)=>{const p=pts[Math.min(i,pts.length-1)],sd=p.supportDepth??12,dx=p.x,dy=p.y,top=yb+62;
    f.group.position.set(0,0,p.z);
    f.car.position.set(xc,yb,0);f.cap.position.set(xc,yb,0);
-   f.nose.position.set(dx,dy,0);f.ledge.position.set(dx,dy,0);f.ledge.scale.x=Math.max(1,sd);f.nose.scale.z=f.ledge.scale.z=Math.max(.2,fingerWidth/12);
-   const bodyEnd=xc-20,armLen=Math.max(1,bodyEnd-(dx+40)),w=Math.max(.2,fingerWidth/12);f.body.position.set(dx+40,dy,0);f.body.scale.x=armLen;
-   f.tipBase.position.set(dx,dy,0);f.tipBase.scale.z=Math.max(w*12,32)/32;
-   f.slots.forEach((sl,k)=>{const x=dx+40+22+k*26;sl.visible=x+8<bodyEnd-40;sl.position.set(x,dy,0);});
-   const bx=dx+40+Math.min(armLen*.62,armLen-20);f.block.position.set(bx,dy,0);f.knob.position.set(bx,dy,0);f.block.visible=f.knob.visible=armLen>60;
-   f.riser.position.set(xc,top,0);f.riser.scale.y=Math.max(1,dy-34-top);});
+   f.ledge.position.set(dx,dy,0);f.ledge.scale.x=Math.max(1,sd);f.ledge.scale.z=Math.max(.2,fingerWidth/12);
+   const bodyEnd=xc-20,armLen=Math.max(1,bodyEnd-(dx+35)),w=Math.max(.2,fingerWidth/12);f.body.position.set(dx+35,dy,0);f.body.scale.x=armLen;f.body.scale.z=Math.max(fingerWidth,20)/20;
+   f.nose.position.set(dx,dy,0);f.tipBase.position.set(dx,dy,0);f.nose.scale.z=f.tipBase.scale.z=w;
+   f.slots.forEach((sl,k)=>{const x=dx+35+22+k*26;sl.visible=x+8<bodyEnd-40;sl.position.set(x,dy,0);});
+   const bx=dx+35+Math.min(armLen*.3,armLen-20);f.block.position.set(bx,dy,0);f.knob.position.set(bx,dy,0);f.block.visible=armLen>60;f.knob.visible=false;
+   f.riser.position.set(xc,top,0);f.riser.scale.y=Math.max(1,dy-6-top);});
   const key=hits.join('|');if(key!==lastHits){lastHits=key;for(const [k,meshes] of keyed)for(const mesh of meshes)mesh.material=hits.includes(k)?M.hit:mesh.userData.base;}
  }
  function dispose(){root.traverse(o=>{o.geometry?.dispose();});owned.forEach(t=>t.dispose());root.removeFromParent();}
