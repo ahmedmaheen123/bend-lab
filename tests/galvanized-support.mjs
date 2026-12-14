@@ -6,8 +6,9 @@ const elements=new Map(),$=id=>{if(!elements.has(id))elements.set(id,new Element
 const {multiFromDXF}=await import('../dist/multi-core.mjs');
 const {studyMulti}=await import('../dist/multi-study.mjs');
 const {pressSetup,forceFor}=await import('../dist/press-setup.mjs');
-const line=(a,b,l)=>['0','LINE','8',l,'10',a[0],'20',a[1],'11',b[0],'21',b[1]],pts=[[-60,-10],[50,-10],[50,10],[-60,10]];
-const dxf=['0','SECTION','2','HEADER','9','$INSUNITS','70','4','0','ENDSEC','0','SECTION','2','ENTITIES',...pts.flatMap((p,i)=>line(p,pts[(i+1)%4],'CUT')),...line([0,-10],[0,10],'BEND'),'0','ENDSEC','0','EOF',''].join('\n');
+const mk=(xr,w=10)=>{const pts=[[-60,-w],[xr,-w],[xr,w],[-60,w]];return ['0','SECTION','2','HEADER','9','$INSUNITS','70','4','0','ENDSEC','0','SECTION','2','ENTITIES',...pts.flatMap((p,i)=>line(p,pts[(i+1)%4],'CUT')),...line([0,-w],[0,w],'BEND'),'0','ENDSEC','0','EOF',''].join('\n');};
+const line=(a,b,l)=>['0','LINE','8',l,'10',a[0],'20',a[1],'11',b[0],'21',b[1]],pts=[]
+const dxf=mk(50,3); // 6 mm wide strip: too narrow for even one finger to locate
 const setup={material:'galv18',die:'OZU-062',punch:'BIU-011',tensile:420,toolMode:'segmented',segmentSets:2};
 const m=multiFromDXF(dxf);m.setup=setup;
 const study=studyMulti(m,[90],1.2192);
@@ -33,4 +34,6 @@ assert.equal($('playMulti').textContent,'Resume · setup review','Support error 
 const paused=Number($('multiTimeline').value);$('playMulti').onclick();nextFrame(260);nextFrame(340);
 assert.ok(Number($('multiTimeline').value)>paused,'Resume advances beyond unsupported pose');
 assert.equal($('playMulti').textContent,'Ⅱ Pause','No repeated pause at each animation frame');
+{const n2=multiFromDXF(mk(50));n2.setup=setup;const s2=studyMulti(n2,[90],1.2192);assert.ok(!s2.events.some(e=>e.hits.some(h=>h.startsWith('Backgauge support error'))),'A 20 mm wide sheet is held by one finger');}
+console.log('One-finger support on a narrow sheet verified.');
 console.log('Galvanized tooling, full unsupported sequence, prior warning, one-time support pause and Resume verified.');

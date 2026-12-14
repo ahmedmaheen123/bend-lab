@@ -44,12 +44,18 @@ export function gaugeTarget(model,frame,t){{const w=Number(model.setup?.fingerWi
  const meshes=sheetMeshes(model,frame,t);
  const options=[...new Set(probes)].flatMap(candidate).filter(g=>!checkMeshes(meshes,fingerBoxes(g).map(boxCollider)).length);let reason='No reachable pair of supported flat edges, formed flange edges or bend corners found.';
  let best=null,bestRank=Infinity;for(let i=0;i<options.length;i++)for(let j=i+1;j<options.length;j++){const pair=[options[i],options[j]].sort((a,b)=>a.z-b.z);if(pair[1].z-pair[0].z<gaugeLimits.minSpacing)continue;if(Math.abs(pair[0].y-pair[1].y)>.05){reason='Rear edges need different support heights; both fingers share one height.';continue;}const L=gaugeLimits;if(pair.some(g=>g.x<L.minX||g.x>L.layOnX-L.retract)){reason=`Rear stop beyond X travel (${L.maxX} mm reach, ${L.layOnX} mm on the lay-on stop, ${L.retract} mm withdrawal).`;continue;}if(pair.some(g=>g.y<L.minR||g.y>L.maxR)){reason=`Support height outside R travel (${L.maxR-L.minR} mm).`;continue;}if(pair.some(g=>g.z<L.minZ||g.z>L.maxZ)){reason='Finger outside Z travel.';continue;}if(Math.abs(pair[0].x-pair[1].x)>L.maxDX){reason=`Rear stops differ by more than the ${L.maxDX} mm dX stroke of the Z2 finger.`;continue;}if(pair[1].z-pair[0].z<Math.max(L.minSpacing,fingerW+5)){reason='Fingers would overlap along the bed.';continue;}const y=Math.min(...pair.map(g=>g.y));const rank=(pair.every(g=>g.flatSupport)?0:2)+(pair.some(g=>g.x>L.maxX-L.retract)?1:0);if(rank<bestRank){best=pair.map(g=>({...g,y,...(g.x>L.maxX-L.retract?{layOn:true,state:g.state+' · lay-on (second) stop'}:{}),...(Math.abs(pair[0].x-pair[1].x)>.05?{dX:g.x-Math.min(pair[0].x,pair[1].x)}:{})}));bestRank=rank;if(rank===0)return best;}}
- return best??parked(reason,options.slice(0,2));
+ if(best)return best;
+ // One finger is enough when no pair fits: use the best single stop and move the other finger clear along the bed.
+ {const L=gaugeLimits,ok=options.filter(g=>g.x>=L.minX&&g.x<=L.layOnX-L.retract&&g.y>=L.minR&&g.y<=L.maxR&&g.z>=L.minZ&&g.z<=L.maxZ).sort((a,b)=>(b.flatSupport-a.flatSupport)||((a.x>L.maxX-L.retract)-(b.x>L.maxX-L.retract))||Math.abs(a.z-(lo+hi)/2)-Math.abs(b.z-(lo+hi)/2));
+  for(const g of ok){const away=[zMax+fingerW+60,zMin-fingerW-60].filter(z=>z>=L.minZ&&z<=L.maxZ);if(!away.length)continue;const z=away.sort((a,b)=>Math.abs(a-g.z)-Math.abs(b-g.z))[0];
+   const one={...g,single:true,...(g.x>L.maxX-L.retract?{layOn:true}:{}),state:g.state+' · one finger'+(g.x>L.maxX-L.retract?' on the lay-on stop':'')},idle={...g,z,idle:true,flatSupport:g.flatSupport,contactKind:'Not in contact',state:'Second finger moved clear · one-finger support'};
+   if(checkMeshes(meshes,fingerBoxes(idle).map(boxCollider)).length)continue;return [one,idle].sort((a,b)=>a.z-b.z);}}
+ return parked(reason,options.slice(0,2));
 }
-export function gaugeBoxes(gauge){if(!gauge?.length)return [];const x=Math.max(...gauge.map(g=>g.x))+200,y=gauge.reduce((n,g)=>n+g.y,0)/gauge.length;return [
+export function gaugeBoxes(gauge){if(!gauge?.length)return [];const x=Math.min(800,Math.max(...gauge.map(g=>g.x))+230),y=gauge.reduce((n,g)=>n+g.y,0)/gauge.length;return [
 ...gauge.flatMap((p,i)=>[
 ...fingerBoxes(p,i),
-{name:`Backgauge arm ${i+1}`,size:[x-p.x-40,14,22],at:[(p.x+40+x)/2,p.y-11,p.z],finish:'silver'},
+{name:`Backgauge arm ${i+1}`,size:[x-p.x-40,10,32],at:[(p.x+40+x)/2,p.y-11,p.z],finish:'silver'},
 {name:`Backgauge carriage ${i+1}`,size:[55,50,65],at:[x,p.y-35,p.z],finish:'body'},
 {name:`Backgauge stop bolt ${i+1}`,size:[12,12,12],at:[p.x+50,p.y-6,p.z],finish:'dark'}]),
 {name:'Backgauge Z crossbeam',size:[75,100,3100],at:[x,y-85,0],finish:'body'},
@@ -62,8 +68,8 @@ export function gaugeBoxes(gauge){if(!gauge?.length)return [];const x=Math.max(.
 export function movingGauge(a,b,p,last){
  // Locate/support during loading, retract before forming, reposition only once withdrawn.
  const u=last?0:smooth((p-.85)/.1),retract=p<.08?0:p<.15?25*smooth((p-.08)/.07):last||p<.975?25:25*(1-smooth((p-.975)/.025));
- return a.map((v,i)=>{const n=last?v:b[i],valid=(u===0?v.valid:u===1?n.valid:v.valid&&n.valid),x=v.x*(1-u)+n.x*u+retract,y=v.y*(1-u)+n.y*u,z=v.z*(1-u)+n.z*u;return {x:clamp(x,gaugeLimits.minX,gaugeLimits.layOnX),y:clamp(y,gaugeLimits.minR,gaugeLimits.maxR),z:clamp(z,gaugeLimits.minZ,gaugeLimits.maxZ),supportDepth:v.supportDepth*(1-u)+n.supportDepth*u,flatSupport:u<.5?v.flatSupport:n.flatSupport,contactKind:u<.5?v.contactKind:n.contactKind,valid,reason:valid?'':(v.reason||n.reason),state:!valid?'Parked · unreachable setup':retract<.01?((u<.5?v.contactKind:n.contactKind)||'Rear edge')+' / physically supported':p<.85||last?'Retracted inside machine':'Repositioning inside machine',requested:valid?undefined:(v.requested||n.requested)};});
+ return a.map((v,i)=>{const n=last?v:b[i],valid=(u===0?v.valid:u===1?n.valid:v.valid&&n.valid),x=v.x*(1-u)+n.x*u+retract,y=v.y*(1-u)+n.y*u,z=v.z*(1-u)+n.z*u;return {x:clamp(x,gaugeLimits.minX,gaugeLimits.layOnX),y:clamp(y,gaugeLimits.minR,gaugeLimits.maxR),z:clamp(z,gaugeLimits.minZ,gaugeLimits.maxZ),supportDepth:v.supportDepth*(1-u)+n.supportDepth*u,flatSupport:u<.5?v.flatSupport:n.flatSupport,contactKind:u<.5?v.contactKind:n.contactKind,valid,reason:valid?'':(v.reason||n.reason),idle:!!(u<.5?v.idle:n.idle),single:!!(u<.5?v.single:n.single),state:!valid?'Parked · unreachable setup':(u<.5?v.idle:n.idle)?'Second finger moved clear · one-finger support':retract<.01?((u<.5?v.contactKind:n.contactKind)||'Rear edge')+' / physically supported':p<.85||last?'Retracted inside machine':'Repositioning inside machine',requested:valid?undefined:(v.requested||n.requested)};});
 }
 export function gaugeProblem(gauge){return gauge?.find(g=>!g.valid)?.reason??'';}
 
-export function supportRank(gauge){return gaugeProblem(gauge)?2:gauge.every(g=>g.flatSupport||g.contactKind==='Supported flat edge')?0:1;}
+export function supportRank(gauge){return gaugeProblem(gauge)?2:gauge.some(g=>g.idle)?1:gauge.every(g=>g.flatSupport||g.contactKind==='Supported flat edge')?0:1;}

@@ -216,9 +216,13 @@ add(fixed,gBox(9,43.5,lt-14,lt,-HL,HL),M.steel,{key:LK});   // die slot 18 mm
  for(let i=0;i<gaugeCount;i++){
   const f=new THREE.Group();gauge.add(f);
   const car=add(f,gRBox(-62,62,0,52,-66,66,8),M.graphite),cap=add(f,gRBox(-50,50,52,62,-56,56,4),M.lime);
-  const riser=add(f,gBox(-58,-22,0,1,-14,14),M.dark),body=add(f,gBox(0,1,-34,8,-9,9),M.dark);
+  // Finger like the SafanDarley type G: a long flat arm with a row of slots, a sliding lay-on block, and a stepped stop tip.
+  const riser=add(f,gBox(-58,-22,0,1,-14,14),M.dark),body=add(f,gBox(0,1,-16,-6,-16,16),M.alu);
   const nose=add(f,gBox(0,40,0,8,-6,6),M.steel,{key:`Backgauge ${i+1}`}),ledge=add(f,gBox(-1,0,-6,0,-6,6),M.steel,{key:`Backgauge support ledge ${i+1}`});
-  fingers.push({group:f,car,cap,riser,body,nose,ledge});
+  const tipBase=add(f,gBox(0,40,-16,0,-16,16),M.steel);
+  const slots=[];for(let k=0;k<10;k++)slots.push(add(f,gRBox(-9,9,-6,-5.2,-5,5,2),M.black,{edges:false}));
+  const block=add(f,gRBox(-14,14,-6,8,-12,12,2),M.steel),knob=add(f,gCyl(5,10,'y',[0,13,0]),M.black);
+  fingers.push({group:f,car,cap,riser,body,nose,ledge,tipBase,slots,block,knob});
  }
 
  mergeGroup(fixed);mergeGroup(ram);mergeGroup(bar);mergeGroup(floor);
@@ -231,7 +235,7 @@ add(fixed,gBox(9,43.5,lt-14,lt,-HL,HL),M.steel,{key:LK});   // die slot 18 mm
   ram.position.y=nose+ph;
   const anchorTop=nose+ph+uh+575,len=Math.max(1,beamBottom-anchorTop);for(const b of belts){b.position.y=anchorTop;b.scale.y=len;}
   const pts=g.length?g:[{x:525,y:-50,z:-100},{x:525,y:-50,z:100}];
-  const xc=Math.min(760,Math.max(...pts.map(p=>p.x))+150),minY=Math.min(...pts.map(p=>p.y)),yb=minY-92;
+  const xc=Math.min(800,Math.max(...pts.map(p=>p.x))+230),minY=Math.min(...pts.map(p=>p.y)),yb=minY-92;
   bar.position.set(xc,yb,0);
   carriages.forEach(c=>c.position.set(xc,gy0+86,c.userData.z));
   columns.forEach(c=>{c.position.set(xc,gy0+148,c.userData.z);c.scale.y=Math.max(1,yb-125-(gy0+148));});
@@ -239,7 +243,10 @@ add(fixed,gBox(9,43.5,lt-14,lt,-HL,HL),M.steel,{key:LK});   // die slot 18 mm
    f.group.position.set(0,0,p.z);
    f.car.position.set(xc,yb,0);f.cap.position.set(xc,yb,0);
    f.nose.position.set(dx,dy,0);f.ledge.position.set(dx,dy,0);f.ledge.scale.x=Math.max(1,sd);f.nose.scale.z=f.ledge.scale.z=Math.max(.2,fingerWidth/12);
-   const bodyEnd=xc-20;f.body.position.set(dx+40,dy,0);f.body.scale.x=Math.max(1,bodyEnd-(dx+40));
+   const bodyEnd=xc-20,armLen=Math.max(1,bodyEnd-(dx+40)),w=Math.max(.2,fingerWidth/12);f.body.position.set(dx+40,dy,0);f.body.scale.x=armLen;
+   f.tipBase.position.set(dx,dy,0);f.tipBase.scale.z=Math.max(w*12,32)/32;
+   f.slots.forEach((sl,k)=>{const x=dx+40+22+k*26;sl.visible=x+8<bodyEnd-40;sl.position.set(x,dy,0);});
+   const bx=dx+40+Math.min(armLen*.62,armLen-20);f.block.position.set(bx,dy,0);f.knob.position.set(bx,dy,0);f.block.visible=f.knob.visible=armLen>60;
    f.riser.position.set(xc,top,0);f.riser.scale.y=Math.max(1,dy-34-top);});
   const key=hits.join('|');if(key!==lastHits){lastHits=key;for(const [k,meshes] of keyed)for(const mesh of meshes)mesh.material=hits.includes(k)?M.hit:mesh.userData.base;}
  }

@@ -13,14 +13,18 @@ export function collisionScene(model,thickness){model.toolLayout=buildToolLayout
 // Flat support outranks formed support; unsupported setups remain reviewable.
 export function comparePlans(a,b){return (a.unsupported??0)-(b.unsupported??0)||(a.formed??0)-(b.formed??0)||a.score-b.score||(a.operatorPenalty??0)-(b.operatorPenalty??0);}
 // Check one given sequence with the current tooling — no order search (used when only the tools change).
-export function checkSequence(model,angles,order,feeds,shifts,thickness){
- const error=setupError(model.setup);if(error)throw Error(error);model.toolLayout=buildToolLayout(model);const started=Date.now(),scene=collisionScene(model,thickness),n=order.length,hand=freeOps(model),events=[],warnings=[];
+// stepTools: {bendId:{punch,punchFlip,horns}} = a punch change for that bend (operator swaps the punch or uses a second station).
+// only: optional Set of 0-based step indices to check (used to score a punch change for one bend).
+export function checkSequence(model,angles,order,feeds,shifts,thickness,{stepTools={},only=null}={}){
+ const error=setupError(model.setup);if(error)throw Error(error);const base=model.setup;model.toolLayout=buildToolLayout(model);const baseLayout=model.toolLayout;const started=Date.now(),scenes=new Map(),n=order.length,hand=freeOps(model),events=[],warnings=[];
+ const sceneFor=key=>{if(!scenes.has(key))scenes.set(key,collisionScene(model,thickness));return scenes.get(key);};
  const forces=partForces(model,thickness);if(forces.some(f=>f.over))warnings.push('Estimated air-bending force exceeds the machine or tool line-load limit.');
- for(let step=0;step<n;step++){if(hand.has(order[step]))continue;const names=new Set();let first=null,samples=0;const ow=operatorWarning(model,angles,order[step],feeds[step]);if(ow){names.add(ow);first={time:step,phase:'Approach'};}
+ try{for(let step=0;step<n;step++){if(hand.has(order[step])||(only&&!only.has(step)))continue;const ov=stepTools[order[step]];model.setup=ov?{...base,...ov}:base;if(ov&&setupError(model.setup)){model.setup=base;}const scene=sceneFor(JSON.stringify(ov&&model.setup!==base?ov:null));const names=new Set();let first=null,samples=0;const ow=operatorWarning(model,angles,order[step],feeds[step]);if(ow){names.add(ow);first={time:step,phase:'Approach'};}
   for(let p=0;p<=1;p+=.02){const frame=multiMotion(model,angles,order,Math.min(n,step+p),thickness,feeds,shifts),hits=scene.check(frame);if(hits.length)samples++;if(frame.clearanceLimited)hits.push('Opening / stroke limit');if(gaugeProblem(frame.gauge))hits.push('Backgauge support error — '+gaugeProblem(frame.gauge));if(hits.length&&!first)first={time:step+p,phase:frame.phase};hits.forEach(h=>names.add(h));}
-  if(names.size)events.push({step:step+1,bend:order[step]+1,hits:[...names],samples,...first});}
- scene.dispose?.();const blocked=events.some(e=>e.hits.includes('Die')||e.hits.includes('Opening / stroke limit'));if(blocked)warnings.push('Die collision or opening/stroke limit in this sequence: shown for review, not proven formable.');
- return {order,feeds,shifts,events,warnings,feasible:true,toolLayout:model.toolLayout,forces,setup:pressSetup(model.setup),dieClear:!blocked,symmetry:{pairs:[]},evaluated:1,candidates:1,seconds:(Date.now()-started)/1000,clear:!events.length&&!warnings.length,fixedOrder:true,alignmentPolicy:'Your existing bend order, re-checked with the new tooling (no order search).',orderPolicy:'Kept from the previous result.'};
+  if(names.size)events.push({step:step+1,bend:order[step]+1,hits:[...names],samples,...first,...(ov&&model.setup!==base?{punch:ov.punch}:{})});}}
+ finally{model.setup=base;model.toolLayout=baseLayout;scenes.forEach(s=>s.dispose?.());}
+ const blocked=events.some(e=>e.hits.includes('Die')||e.hits.includes('Opening / stroke limit'));if(blocked)warnings.push('Die collision or opening/stroke limit in this sequence: shown for review, not proven formable.');
+ return {order,feeds,shifts,events,warnings,feasible:true,toolLayout:model.toolLayout,forces,setup:pressSetup(model.setup),dieClear:!blocked,symmetry:{pairs:[]},evaluated:1,candidates:1,seconds:(Date.now()-started)/1000,clear:!events.length&&!warnings.length,fixedOrder:true,stepTools,alignmentPolicy:'Your existing bend order, re-checked with the new tooling (no order search).',orderPolicy:'Kept from the previous result.'};
 }
 // Beam search over setups, followed by finer whole-path checks of finalists.
 export function studyMulti(model,angles,thickness,onProgress=()=>{}){

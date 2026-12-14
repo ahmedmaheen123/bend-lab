@@ -17,9 +17,21 @@ function autoStudy(model,d){const trials=[],list=d.autoTools.flatMap(c=>(c.relie
   if(r.feasible!==false&&(!best||(!best.r.clear&&(r.clear||sev<best.sev))))best={r,c,sev};
   if(best?.r.clear)break;}
  return {best,trials};}
+// Punch change per bend: for each flagged step, try the other shortlisted punches (same die) on that step alone and keep
+// a change only when it clearly lowers that step's collision severity. Then re-check the whole sequence with the changes.
+function refineStepTools(model,d,best,trials=[]){const bad=new Set(trials.filter(t=>/force|tool angle/.test(t.why||'')).map(t=>t.punch+'|'+!!t.flip));if(best.r.clear||!best.r.events?.length)return best;const setup={...d.setup,runAnyway:true,punch:best.c.punch,die:best.c.die,punchFlip:best.c.flip,horns:!!best.c.horns,hornLayout:best.c.horns?(d.setup?.hornLayout||'gap'):d.setup?.hornLayout};
+ const seen=new Set([best.c.punch+'|'+!!best.c.flip]),alts=d.autoTools.flatMap(c=>c.relieved?[{...c,flip:false},{...c,flip:true}]:[{...c,flip:false}]).filter(c=>{const k=c.punch+'|'+!!c.flip;if(seen.has(k)||bad.has(k))return false;seen.add(k);return true;}).sort((a,b)=>(a.punch===best.c.punch?0:1)-(b.punch===best.c.punch?0:1)||(b.relieved?1:0)-(a.relieved?1:0)).slice(0,5);if(!alts.length)return best;
+ const r0=best.r,stepTools={},changes=[];
+ for(const ev of r0.events){const step=ev.step-1,bend=r0.order[step],cur=severity({events:[ev]});if(cur<100)continue;let pick=null,pickSev=cur;
+  for(const c of alts){self.postMessage({stage:`Step ${ev.step} · B${bend+1}: trying ${c.punch}${c.relieved?(c.flip?' (reversed)':' (normal)'):''}`});model.setup=setup;let r;try{r=checkSequence(model,d.angles,r0.order,r0.feeds,r0.shifts,d.thickness,{stepTools:{[bend]:{punch:c.punch,punchFlip:!!c.flip,horns:false}},only:new Set([step])});}catch(e){continue;}
+   const sv=severity({events:r.events});if(sv<pickSev-4){pick=c;pickSev=sv;}if(pickSev<100)break;}
+  if(pick){stepTools[bend]={punch:pick.punch,punchFlip:!!pick.flip,horns:false};changes.push({step:ev.step,bend:bend+1,punch:pick.punch,flip:!!pick.flip,relieved:!!pick.relieved,before:cur,after:pickSev});}}
+ if(!changes.length)return best;model.setup=setup;const full=checkSequence(model,d.angles,r0.order,r0.feeds,r0.shifts,d.thickness,{stepTools});
+ if(severity(full)>=best.sev)return best;
+ return {...best,sev:severity(full),r:{...r0,events:full.events,warnings:full.warnings,clear:full.clear,dieClear:full.dieClear,stepTools,toolChanges:changes}};}
 self.onmessage=e=>{try{const d=e.data,model=multiFromDXF(d.dxf,d.units,d.layers);model.setup=d.setup;if((d.action==='study'||d.action==='recheck')&&Array.isArray(d.angles))d.angles=applyHems(model,d.angles);
  if(d.action==='fit')self.postMessage({ok:true,result:matchStep(model,d.mesh,p=>self.postMessage({progress:p,stage:'Matching STEP faces'}))});
- else if(d.autoTools?.length){const {best,trials}=autoStudy(model,d);
+ else if(d.autoTools?.length){let {best,trials}=autoStudy(model,d);if(best&&d.setup?.stepTools!==false)best=refineStepTools(model,d,best,trials);
   if(!best)self.postMessage({ok:true,result:{feasible:false,clear:false,order:[],events:[],reason:'Blocked with every punch/die pair tried, including the lowest tool stacks. Reasons per pair are listed under Tool choice. Common causes: tall flanges that exceed the opening (check the lower holder height), or force over the limit.',toolTrials:trials}});
   else self.postMessage({ok:true,result:{...best.r,toolChoice:{horns:!!best.c.horns,severity:best.sev,slideOff:!best.r.clear&&best.sev<100,punch:best.c.punch,die:best.c.die,flip:!!best.c.flip,relieved:!!best.c.relieved,radius:best.c.radius,target:best.c.target},toolTrials:trials}});}
  else if(d.action==='recheck'){model.setup={...d.setup,runAnyway:true};self.postMessage({ok:true,result:checkSequence(model,d.angles,d.order,d.feeds,d.shifts,d.thickness)});}
