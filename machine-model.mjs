@@ -227,7 +227,7 @@ add(fixed,gBox(9,43.5,lt-14,lt,-HL,HL),M.steel,{key:LK});   // die slot 18 mm
  const sun=new THREE.DirectionalLight(0xffffff,1.15);sun.position.set(-2600,topY+3600,2200);sun.target.position.set(200,floorY,0);sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);Object.assign(sun.shadow.camera,{left:-3200,right:3200,top:3200,bottom:-3200,near:100,far:12000});sun.shadow.bias=-.0025;sun.shadow.normalBias=14;sun.shadow.radius=3;root.add(sun,sun.target);
 
  let lastHits='';
- function update({nose=0,gauge:g=[],hits=[]}={}){
+ function update({nose=0,gauge:g=[],hits=[],fingerWidth=10}={}){
   ram.position.y=nose+ph;
   const anchorTop=nose+ph+uh+575,len=Math.max(1,beamBottom-anchorTop);for(const b of belts){b.position.y=anchorTop;b.scale.y=len;}
   const pts=g.length?g:[{x:525,y:-50,z:-100},{x:525,y:-50,z:100}];
@@ -238,7 +238,7 @@ add(fixed,gBox(9,43.5,lt-14,lt,-HL,HL),M.steel,{key:LK});   // die slot 18 mm
   fingers.forEach((f,i)=>{const p=pts[Math.min(i,pts.length-1)],sd=p.supportDepth??12,dx=p.x,dy=p.y,top=yb+62;
    f.group.position.set(0,0,p.z);
    f.car.position.set(xc,yb,0);f.cap.position.set(xc,yb,0);
-   f.nose.position.set(dx,dy,0);f.ledge.position.set(dx,dy,0);f.ledge.scale.x=Math.max(1,sd);
+   f.nose.position.set(dx,dy,0);f.ledge.position.set(dx,dy,0);f.ledge.scale.x=Math.max(1,sd);f.nose.scale.z=f.ledge.scale.z=Math.max(.2,fingerWidth/12);
    const bodyEnd=xc-20;f.body.position.set(dx+40,dy,0);f.body.scale.x=Math.max(1,bodyEnd-(dx+40));
    f.riser.position.set(xc,top,0);f.riser.scale.y=Math.max(1,dy-34-top);});
   const key=hits.join('|');if(key!==lastHits){lastHits=key;for(const [k,meshes] of keyed)for(const mesh of meshes)mesh.material=hits.includes(k)?M.hit:mesh.userData.base;}

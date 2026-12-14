@@ -4,17 +4,20 @@ import {panelGeometry} from './multi-core.mjs';
 import {boxCollider,checkMeshes} from './collision-core.mjs';
 const collisionCache=new WeakMap();
 function sheetMeshes(model,frame,t){let entry=collisionCache.get(model);if(!entry||entry.t!==t){entry?.meshes.forEach(m=>m.geometry.dispose());entry={t,meshes:model.panels.map(p=>new Mesh(panelGeometry(p,t)))};collisionCache.set(model,entry);}entry.meshes.forEach((m,i)=>{m.matrixAutoUpdate=false;m.matrix.copy(frame.placement).multiply(frame.matrices[i]);m.updateMatrixWorld(true);});return entry.meshes;}
+let fingerW=10;
+// Finger width along the bend line: SafanDarley does not publish it, so it is a setting (measure your stop face).
 export function fingerBoxes(p,i=0){return [
-{name:`Backgauge ${i+1}`,size:[40,8,10],at:[p.x+20,p.y+4,p.z],finish:'silver'},
-{name:`Backgauge support ledge ${i+1}`,size:[p.supportDepth??12,6,10],at:[p.x-(p.supportDepth??12)/2,p.y-3,p.z],finish:'silver'}];}
+{name:`Backgauge ${i+1}`,size:[40,8,fingerW],at:[p.x+20,p.y+4,p.z],finish:'silver'},
+{name:`Backgauge support ledge ${i+1}`,size:[p.supportDepth??12,6,fingerW],at:[p.x-(p.supportDepth??12)/2,p.y-3,p.z],finish:'silver'}];}
 // Machine coordinates: +X behind the die; Z along the bed; Y vertical.
-// R zero is the die shoulder plane. Exact finger envelope/R datum remain provisional.
+// R zero is the die shoulder plane. Published (E-Brake 100-3100 spec sheet): X travel 550 mm (21.65 in), R reach 150 mm (5.9 in),
+// second stop 570 mm, third stop 1000 mm, dX on the right finger ±50 mm. Finger width/depth: not published (setting).
 export const gaugeLimits={minX:18,maxX:550,minR:-75,maxR:75,minZ:-1500,maxZ:1500,retract:25,minSpacing:30};
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n)),smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
 function distance(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],u=clamp(((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1),0,1);return Math.hypot(p[0]-a[0]-u*dx,p[1]-a[1]-u*dy);}
 function inside(p,poly){let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if(distance(p,a,b)<1e-5)return true;if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])c=!c;}return c;}
 function parked(reason,requested=[]){return [-100,100].map((z,i)=>({x:525,y:-50,z,supportDepth:12,valid:false,reason,requested:requested[i]??null,state:'Parked · unreachable setup'}));}
-export function gaugeTarget(model,frame,t){
+export function gaugeTarget(model,frame,t){{const w=Number(model.setup?.fingerWidth);fingerW=Number.isFinite(w)&&w>0?w:10;}
  const h=hingeOf(model,frame.id),mat=frame.placement.clone().multiply(frame.matrices[h.parent]),zs=model.bends[frame.id].segments.flatMap(s=>[s.a,s.b]).map(p=>new Vector3(...p,0).applyMatrix4(mat).z),lo=Math.min(...zs),hi=Math.max(...zs),outline=model.contours[0],outside=(a,b)=>outline.some((v,i)=>distance(a,v,outline[(i+1)%outline.length])<.02&&distance(b,v,outline[(i+1)%outline.length])<.02),edges=[];
  const normals=model.panels.map((_,i)=>new Vector3(0,0,1).transformDirection(frame.placement.clone().multiply(frame.matrices[i])));
  const formed=model.hinges.filter(h=>h.bend!==frame.id&&Math.abs(normals[h.panels[0]].dot(normals[h.panels[1]]))<.999).flatMap(h=>model.bends[h.bend].segments.map(segment=>({...segment,panels:h.panels})));
