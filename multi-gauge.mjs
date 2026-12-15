@@ -55,9 +55,12 @@ export function gaugeTarget(model,frame,t){{const w=Number(model.setup?.fingerWi
  if(best)return best;
  // One finger is enough when no pair fits: use the best single stop and move the other finger clear along the bed.
  {const L=gaugeLimits,ok=options.filter(g=>g.x>=L.minX&&g.x<=L.layOnX-L.retract&&g.y>=L.minR&&g.y<=L.maxR&&g.z>=L.minZ&&g.z<=L.maxZ).sort((a,b)=>(b.flatSupport-a.flatSupport)||((a.x>L.maxX-L.retract)-(b.x>L.maxX-L.retract))||Math.abs(a.z-(lo+hi)/2)-Math.abs(b.z-(lo+hi)/2));
-  for(const g of ok){const away=[zMax+fingerW+60,zMin-fingerW-60].filter(z=>z>=L.minZ&&z<=L.maxZ);if(!away.length)continue;const z=away.sort((a,b)=>Math.abs(a-g.z)-Math.abs(b-g.z))[0];
-   const one={...g,single:true,...(g.x>L.maxX-L.retract?{layOn:true}:{}),state:g.state+' · one finger'+(g.x>L.maxX-L.retract?' on the lay-on stop':'')},idle={...g,z,idle:true,flatSupport:g.flatSupport,contactKind:'Not in contact',state:'Second finger moved clear · one-finger support'};
-   if(checkMeshes(meshes,fingerBoxes(idle).map(boxCollider)).length)continue;return [one,idle].sort((a,b)=>a.z-b.z);}}
+  // Second finger: not in contact, but still inside every travel rule (same R height, dX within ±50, Z travel, spacing),
+  // clear of the part and the die. Try beside the part first, then behind the part's rear edge.
+  const gap=Math.max(L.minSpacing,fingerW+5),zs=[zMax+fingerW+60,zMin-fingerW-60,...[...new Set(probes)]];
+  for(const g of ok){const one={...g,single:true,...(g.x>L.maxX-L.retract?{layOn:true}:{}),state:g.state+' · one finger'+(g.x>L.maxX-L.retract?' on the lay-on stop':'')};
+   const tries=zs.filter(z=>z>=L.minZ&&z<=L.maxZ&&Math.abs(z-g.z)>=gap).sort((a,b)=>(a>zMax||a<zMin?0:1)-(b>zMax||b<zMin?0:1)||Math.abs(a-g.z)-Math.abs(b-g.z));
+   for(const z of tries)for(const dx of [0,L.maxDX/2,L.maxDX]){const x=g.x+dx;if(x>L.layOnX-L.retract)continue;const idle={...g,x,z,idle:true,valid:true,contactKind:'Not in contact',state:'Second finger not in contact · one-finger support'};const boxes=fingerBoxes(idle);if(hitsDie(boxes,tools)||checkMeshes(meshes,boxes.map(boxCollider)).length)continue;return [one,idle].sort((a,b)=>a.z-b.z);}}}
  return parked(reason,options.slice(0,2));
 }
 export function gaugeBoxes(gauge){if(!gauge?.length)return [];const x=Math.min(800,Math.max(...gauge.map(g=>g.x))+230),y=gauge.reduce((n,g)=>n+g.y,0)/gauge.length;return [
@@ -76,7 +79,7 @@ export function gaugeBoxes(gauge){if(!gauge?.length)return [];const x=Math.min(8
 export function movingGauge(a,b,p,last){
  // Locate/support during loading, retract before forming, reposition only once withdrawn.
  const u=last?0:smooth((p-.85)/.1),retract=p<.08?0:p<.15?25*smooth((p-.08)/.07):last||p<.975?25:25*(1-smooth((p-.975)/.025));
- return a.map((v,i)=>{const n=last?v:b[i],valid=(u===0?v.valid:u===1?n.valid:v.valid&&n.valid),x=v.x*(1-u)+n.x*u+retract,y=v.y*(1-u)+n.y*u,z=v.z*(1-u)+n.z*u;return {x:clamp(x,gaugeLimits.minX,gaugeLimits.layOnX),y:clamp(y,gaugeLimits.minR,gaugeLimits.maxR),z:clamp(z,gaugeLimits.minZ,gaugeLimits.maxZ),supportDepth:v.supportDepth*(1-u)+n.supportDepth*u,flatSupport:u<.5?v.flatSupport:n.flatSupport,contactKind:u<.5?v.contactKind:n.contactKind,valid,reason:valid?'':(v.reason||n.reason),idle:!!(u<.5?v.idle:n.idle),single:!!(u<.5?v.single:n.single),state:!valid?'Parked · unreachable setup':(u<.5?v.idle:n.idle)?'Second finger moved clear · one-finger support':retract<.01?((u<.5?v.contactKind:n.contactKind)||'Rear edge')+' / physically supported':p<.85||last?'Retracted inside machine':'Repositioning inside machine',requested:valid?undefined:(v.requested||n.requested)};});
+ return a.map((v,i)=>{const n=last?v:b[i],valid=(u===0?v.valid:u===1?n.valid:v.valid&&n.valid),x=v.x*(1-u)+n.x*u+retract,y=v.y*(1-u)+n.y*u,z=v.z*(1-u)+n.z*u;return {x:clamp(x,gaugeLimits.minX,gaugeLimits.layOnX),y:clamp(y,gaugeLimits.minR,gaugeLimits.maxR),z:clamp(z,gaugeLimits.minZ,gaugeLimits.maxZ),supportDepth:v.supportDepth*(1-u)+n.supportDepth*u,flatSupport:u<.5?v.flatSupport:n.flatSupport,contactKind:u<.5?v.contactKind:n.contactKind,valid,reason:valid?'':(v.reason||n.reason),idle:!!(u<.5?v.idle:n.idle),single:!!(u<.5?v.single:n.single),state:!valid?'Parked · unreachable setup':(u<.5?v.idle:n.idle)?'Second finger not in contact · one-finger support':retract<.01?((u<.5?v.contactKind:n.contactKind)||'Rear edge')+' / physically supported':p<.85||last?'Retracted inside machine':'Repositioning inside machine',requested:valid?undefined:(v.requested||n.requested)};});
 }
 export function gaugeProblem(gauge){return gauge?.find(g=>!g.valid)?.reason??'';}
 
